@@ -1,0 +1,53 @@
+{
+  "format_version": 1,
+  "boards": [
+    {
+      "id": "B01",
+      "number": 1,
+      "difficulty": "beginner",
+      "axes": ["horizontal", "vertical"],
+      "par_seconds": 90,
+      "base_points": 1000,
+      "two_player": true,
+      "rows": [
+        "OOO.",
+        "OOOO",
+        "OOOO"
+      ]
+    },
+    {
+      "id": "N01",
+      "number": 1,
+      "difficulty": "novice",
+      "axes": ["diagonal_down", "diagonal_up"],
+      "par_seconds": 240,
+      "base_points": 2000,
+      "two_player": true,
+      "rows": [
+        "O.O.O.",
+        ".O.O.O",
+        "O.O.O.",
+        ".O...O",
+        "O.O.O.",
+        ".O.O.O"
+      ]
+    },
+    {
+      "id": "E01",
+      "number": 1,
+      "difficulty": "expert",
+      "axes": ["horizontal", "vertical", "diagonal_down"],
+      "par_seconds": 480,
+      "base_points": 4000,
+      "two_player": true,
+      "rows": [
+        ".     ",
+        "OO    ",
+        "OOO   ",
+        "OOOO  ",
+        "OOOOO ",
+        "OOOOOO"
+      ]
+    }
+  ]
+}

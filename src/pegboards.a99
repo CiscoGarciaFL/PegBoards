@@ -1,0 +1,1072 @@
+* Peg Boards - TI-99/4A cartridge introduction and title screen
+*
+* Graphics II uses an identity name table, so each screen cell owns one
+* pattern and eight color bytes.  All visible color animation starts on a
+* polled VBlank and is split into chunks of at most 224 VDP data writes.
+*
+* Bank 0: code and effect tables
+* Bank 1: title patterns (6144 bytes), then first 2048 title color bytes
+* Bank 2: remaining 4096 title color bytes
+* Bank 3: Back Trek and Spectrasoft prepared pattern rectangles
+
+       BANK 0,>6000
+
+WRKSP  EQU  >8300
+SPCODE EQU  >8320
+GPLWS  EQU  >83E0
+SUBSTK EQU  >8373
+KSTKP  EQU  >7E00
+KEYMOD EQU  >8374
+KEYVAL EQU  >8375
+STATUS EQU  >837C
+VR1CPY EQU  >83D4
+
+PHASE  EQU  >8382
+STEPS  EQU  >8384
+DIFFIC EQU  >8386
+PLAYRS EQU  >8388
+BOARDP EQU  >838A
+JOYOLD EQU  >838C
+BDWID  EQU  >838E
+BDHGT  EQU  >8390
+ORGROW EQU  >8392
+ORGCOL EQU  >8394
+TXTP2  EQU  >8396
+TXTP3  EQU  >8398
+TXTP4  EQU  >839A
+
+VDPWD  EQU  >8C00
+VDPWA  EQU  >8C02
+VDPST  EQU  >8802
+KSCAN  EQU  >000E
+
+PATTB  EQU  >0000
+NAMETB EQU  >1800
+SPRATB EQU  >1B00
+COLTB  EQU  >2000
+TABLEN EQU  >1800
+
+FPS    EQU  60
+ONESEC EQU  FPS
+TWOSEC EQU  2*FPS
+THREE  EQU  3*FPS
+FIVE   EQU  5*FPS
+
+KLEFT  EQU  >08
+KRIGHT EQU  >09
+KDOWN  EQU  >0A
+KUP    EQU  >0B
+KENTER EQU  >0D
+KBACK  EQU  >0F
+KSPACE EQU  >20
+
+BLACKC EQU  >1100
+BLUEC  EQU  >4100
+GRAYC  EQU  >E100
+WHITEC EQU  >F100
+CYANC  EQU  >7100
+
+* xas99 evaluates mixed arithmetic left-to-right.  Keep these final Graphics
+* II color-table addresses explicit so the column offsets are not multiplied
+* together with the table base (for example, >2928 must not become >4828).
+LOGOC  EQU  >2928
+LOGOW  EQU  22*8
+TOPCOL EQU  >2758
+TOPLEN EQU  9*8
+PRESCL EQU  >3040
+PRESLN EQU  15*8
+BOTCOL EQU  COLTB+>1000
+BOTLEN EQU  31*8
+PROMCL EQU  >3638
+PROMLN EQU  17*8
+
+BACKVR EQU  >0900
+BACKLN EQU  >0800
+SPECVR EQU  >0700
+SPECLN EQU  >0A00
+BACKSR EQU  >6000
+SPECSR EQU  >6800
+
+* Standard cartridge header and one menu entry.
+       BYTE >AA,>01,>00,>00
+       DATA 0
+       DATA PROGS
+       DATA 0
+       DATA 0
+PROGS  DATA 0
+       DATA START
+       BYTE 10
+       TEXT 'PEG BOARDS'
+       EVEN
+
+START  LIMI 0
+       LWPI WRKSP
+
+* The bank-copy loop must run in scratchpad while a data bank replaces code.
+       LI   R0,VMBWB
+       LI   R1,SPCODE
+       LI   R2,VMBWBE
+LDSP   MOV  *R0+,*R1+
+       C    R0,R2
+       JL   LDSP
+
+* Graphics II, initially blanked.
+       LI   R1,G2REGS
+REGLOP MOV  *R1+,R0
+       JEQ  REGDON
+       BL   @VWTR
+       JMP  REGLOP
+REGDON
+
+* Identity name table: 0..255 in each of the three screen thirds.
+       LI   R0,NAMETB
+       BL   @VWAD
+       LI   R2,3
+NAMTHR CLR  R1
+NAMLOP MOVB R1,@VDPWD
+       AI   R1,>0100
+       JNE  NAMLOP
+       DEC  R2
+       JNE  NAMTHR
+
+* Terminate the sprite list and prepare KSCAN mode 5.
+       LI   R0,SPRATB
+       BL   @VWAD
+       LI   R1,>D000
+       MOVB R1,@VDPWD
+       LI   R0,>0500
+       MOVB R0,@KEYMOD
+       CLR  @JOYOLD
+       LI   R0,>E000
+       MOVB R0,@VR1CPY
+
+* ---------------------------------------------------------------------
+* Back Trek Technologies
+* ---------------------------------------------------------------------
+BACK   BL   @SCROFF
+       BL   @CLEAR
+       LI   R7,3
+       LI   R0,BACKVR
+       LI   R1,BACKSR
+       LI   R4,BACKLN
+       BL   @COPYBK
+       BL   @SCRON
+
+       LI   R6,ONESEC       * hidden, black on black
+       BL   @WAITF
+       LI   R1,BLUEC
+       BL   @LOGCOL
+       LI   R6,ONESEC
+       BL   @WAITF
+       LI   R1,GRAYC         * reveal PRESENTS and keep it with the logo
+       BL   @LOGBOTH
+       LI   R6,ONESEC
+       BL   @WAITF
+       LI   R1,WHITEC        * nearest available light gray
+       BL   @LOGBOTH
+       LI   R6,ONESEC
+       BL   @WAITF
+       LI   R1,CYANC
+       BL   @LOGBOTH
+       LI   R6,THREE
+       BL   @WAITF
+
+* ---------------------------------------------------------------------
+* Spectrasoft
+* ---------------------------------------------------------------------
+SPECTR BL   @SCROFF
+       BL   @CLEAR
+       LI   R7,3
+       LI   R0,SPECVR
+       LI   R1,SPECSR
+       LI   R4,SPECLN
+       BL   @COPYBK
+
+* Initial colors are prepared while the display is blanked.
+       LI   R1,GRAYC
+       BL   @LOGRAW
+       LI   R0,TOPCOL
+       LI   R1,WHITEC
+       LI   R2,TOPLEN
+       BL   @SETCOL
+       LI   R0,BOTCOL
+       LI   R1,GRAYC
+       LI   R2,BOTLEN
+       BL   @SETCOL
+       BL   @SCRON
+       LI   R6,ONESEC
+       BL   @WAITF
+
+       CLR  @PHASE
+       LI   R0,40            * 40 shifts * 6 frames = 4 seconds
+       MOV  R0,@STEPS
+SPECLP BL   @EFFECT
+       DEC  @STEPS
+       JNE  SPECLP
+
+       LI   R1,WHITEC
+       BL   @LOGCOL
+       LI   R1,WHITEC
+       BL   @BOTWHITE
+       LI   R6,TWOSEC
+       BL   @WAITF
+
+* ---------------------------------------------------------------------
+* Full title screen
+* ---------------------------------------------------------------------
+TITLE  BL   @SCROFF
+       BL   @CLEAR
+       LI   R7,1
+       LI   R0,PATTB
+       LI   R1,>6000
+       LI   R4,>1800
+       BL   @COPYBK
+       LI   R7,1
+       LI   R0,COLTB
+       LI   R1,>7800
+       LI   R4,>0800
+       BL   @COPYBK
+       LI   R7,2
+       LI   R0,COLTB+>0800
+       LI   R1,>6000
+       LI   R4,>1000
+       BL   @COPYBK
+       BL   @SCRON
+
+TITLEL LI   R5,45            * prompt on for 0.75 seconds
+       BL   @TWAIT
+       JEQ  TITLEO
+       B    @DIFFMN
+TITLEO
+       LI   R1,BLACKC
+       BL   @PROMCOL
+       LI   R5,15            * prompt off for 0.25 seconds
+       BL   @TWAIT
+       JEQ  TITLEI
+       B    @DIFFMN
+TITLEI
+       LI   R1,WHITEC
+       BL   @PROMCOL
+       JMP  TITLEL
+
+* ---------------------------------------------------------------------
+* Setup menus, board briefing, and first board view
+* ---------------------------------------------------------------------
+
+DIFFMN BL   @SCROFF
+       BL   @CLEAR
+       LI   R0,3
+       LI   R1,DTTLE
+       LI   R2,17
+       LI   R3,WHITEC
+       BL   @CENTXT
+       LI   R0,>0850
+       LI   R1,DBEG
+       LI   R2,11
+       LI   R3,GRAYC
+       BL   @PUTTXT
+       LI   R0,>0B50
+       LI   R1,DNOV
+       LI   R2,9
+       LI   R3,GRAYC
+       BL   @PUTTXT
+       LI   R0,>0E50
+       LI   R1,DEXP
+       LI   R2,9
+       LI   R3,GRAYC
+       BL   @PUTTXT
+       LI   R0,20
+       LI   R1,DHELP
+       LI   R2,20
+       LI   R3,GRAYC
+       BL   @CENTXT
+       CLR  @DIFFIC
+       BL   @DIFCUR
+       BL   @SCRON
+DIFLOP BL   @VSYNC
+       BL   @INPUT
+       JEQ  DIFLOP
+       CI   R0,>31
+       JEQ  DIFONE
+       CI   R0,>32
+       JEQ  DIFTWO
+       CI   R0,>33
+       JEQ  DIFTHR
+       CI   R0,KUP
+       JEQ  DIFUP
+       CI   R0,KDOWN
+       JEQ  DIFDWN
+       CI   R0,KENTER
+       JEQ  DIFDON
+       JMP  DIFLOP
+DIFONE CLR  @DIFFIC
+       JMP  DIFDON
+DIFTWO LI   R0,1
+       MOV  R0,@DIFFIC
+       JMP  DIFDON
+DIFTHR LI   R0,2
+       MOV  R0,@DIFFIC
+       JMP  DIFDON
+DIFUP  DEC  @DIFFIC
+       JLT  DIFUPW
+       JMP  DIFCURS
+DIFUPW
+       LI   R0,2
+       MOV  R0,@DIFFIC
+       JMP  DIFCURS
+DIFDWN INC  @DIFFIC
+       MOV  @DIFFIC,R0
+       CI   R0,3
+       JL   DIFCURS
+       CLR  @DIFFIC
+DIFCURS
+       BL   @DIFCUR
+       JMP  DIFLOP
+DIFDON B    @PLYRMN
+
+PLYRMN BL   @SCROFF
+       BL   @CLEAR
+       LI   R0,4
+       LI   R1,PTTLE
+       LI   R2,14
+       LI   R3,WHITEC
+       BL   @CENTXT
+       LI   R0,>0950
+       LI   R1,PONE
+       LI   R2,13
+       LI   R3,GRAYC
+       BL   @PUTTXT
+       LI   R0,>0D50
+       LI   R1,PTWO
+       LI   R2,14
+       LI   R3,GRAYC
+       BL   @PUTTXT
+       LI   R0,20
+       LI   R1,PHELP
+       LI   R2,20
+       LI   R3,GRAYC
+       BL   @CENTXT
+       LI   R0,1
+       MOV  R0,@PLAYRS
+       BL   @PLRCUR
+       BL   @SCRON
+PLYLOP BL   @VSYNC
+       BL   @INPUT
+       JEQ  PLYLOP
+       CI   R0,>31
+       JEQ  PLYONE
+       CI   R0,>32
+       JEQ  PLYTWO
+       CI   R0,KUP
+       JEQ  PLYTGL
+       CI   R0,KDOWN
+       JEQ  PLYTGL
+       CI   R0,KENTER
+       JEQ  PLYDON
+       JMP  PLYLOP
+PLYONE LI   R0,1
+       MOV  R0,@PLAYRS
+       JMP  PLYDON
+PLYTWO LI   R0,2
+       MOV  R0,@PLAYRS
+       JMP  PLYDON
+PLYTGL LI   R0,3
+       S    @PLAYRS,R0
+       MOV  R0,@PLAYRS
+       BL   @PLRCUR
+       JMP  PLYLOP
+PLYDON B    @BRIEF
+
+BRIEF BL   @SCROFF
+       BL   @CLEAR
+       MOV  @DIFFIC,R0
+       SLA  R0,1
+       MOV  R0,R1
+       MOV  @BDTAB(R1),@BOARDP
+       LI   R0,3
+       LI   R1,BTITL
+       LI   R2,12
+       LI   R3,WHITEC
+       BL   @CENTXT
+       MOV  @DIFFIC,R0
+       JEQ  BRBEG
+       DEC  R0
+       JEQ  BRNOV
+       LI   R1,BEDIF
+       LI   R4,18
+       LI   R5,BEHOL
+       LI   R6,BEPEG
+       LI   R7,BEPAR
+       JMP  BRDRA
+BRBEG LI   R1,BBDIF
+       LI   R4,20
+       LI   R5,BBHOL
+       LI   R6,BBPEG
+       LI   R7,BBPAR
+       JMP  BRDRA
+BRNOV LI   R1,BNDIF
+       LI   R4,18
+       LI   R5,BNHOL
+       LI   R6,BNPEG
+       LI   R7,BNPAR
+BRDRA LI   R0,6
+       MOV  R5,@TXTP2
+       MOV  R6,@TXTP3
+       MOV  R7,@TXTP4
+       MOV  R4,R2
+       LI   R3,CYANC
+       BL   @CENTXT
+       LI   R0,9
+       MOV  @TXTP2,R1
+       LI   R2,9
+       LI   R3,GRAYC
+       BL   @CENTXT
+       LI   R0,11
+       MOV  @TXTP3,R1
+       LI   R2,9
+       LI   R3,GRAYC
+       BL   @CENTXT
+       LI   R0,13
+       MOV  @TXTP4,R1
+       LI   R2,15
+       LI   R3,WHITEC
+       BL   @CENTXT
+       LI   R0,20
+       LI   R1,BHELP
+       LI   R2,22
+       LI   R3,GRAYC
+       BL   @CENTXT
+       BL   @SCRON
+       LI   R6,FIVE
+BRWAIT BL   @VSYNC
+       BL   @INPUT
+       CI   R0,KSPACE
+       JEQ  BOARD
+       CI   R0,KENTER
+       JEQ  BOARD
+       DEC  R6
+       JNE  BRWAIT
+
+BOARD BL   @SCROFF
+       BL   @CLEAR
+       MOV  @PLAYRS,R0
+       CI   R0,1
+       JEQ  HUDONE
+       BL   @HUDTWO
+       JMP  HUDDON
+HUDONE
+       BL   @HUDSGL
+HUDDON MOV  @BOARDP,R1
+       BL   @DRAWBD
+       BL   @SCRON
+BOARDL BL   @VSYNC
+       BL   @INPUT
+       CI   R0,KBACK         * developer escape while gameplay is connected
+       JNE  BOARDL
+       B    @TITLE
+
+* Draw the menu selectors.  The option text stays readable in gray while
+* the cyan arrow provides a non-color-only selection marker.
+DIFCUR MOV  R11,R9
+       LI   R0,>0840
+       LI   R1,CUROFF
+       LI   R2,1
+       LI   R3,GRAYC
+       BL   @PUTTXT
+       LI   R0,>0B40
+       LI   R1,CUROFF
+       LI   R2,1
+       LI   R3,GRAYC
+       BL   @PUTTXT
+       LI   R0,>0E40
+       LI   R1,CUROFF
+       LI   R2,1
+       LI   R3,GRAYC
+       BL   @PUTTXT
+       MOV  @DIFFIC,R0
+       SLA  R0,1
+       MOV  R0,R1
+       MOV  @DICPOS(R1),R0
+       LI   R1,CURON
+       LI   R2,1
+       LI   R3,CYANC
+       BL   @PUTTXT
+       B    *R9
+
+PLRCUR MOV  R11,R9
+       LI   R0,>0940
+       LI   R1,CUROFF
+       LI   R2,1
+       LI   R3,GRAYC
+       BL   @PUTTXT
+       LI   R0,>0D40
+       LI   R1,CUROFF
+       LI   R2,1
+       LI   R3,GRAYC
+       BL   @PUTTXT
+       MOV  @PLAYRS,R0
+       DEC  R0
+       SLA  R0,1
+       MOV  R0,R1
+       MOV  @PLRPOS(R1),R0
+       LI   R1,CURON
+       LI   R2,1
+       LI   R3,CYANC
+       BL   @PUTTXT
+       B    *R9
+
+* One-player and Player 1 two-player HUDs.  The values are deliberately
+* static at 00:00 here; the gameplay clock will own these fields next.
+HUDSGL MOV  R11,R9
+       MOV  @DIFFIC,R0
+       JEQ  HSBEG
+       DEC  R0
+       JEQ  HSNOV
+       LI   R1,H1E1
+       LI   R5,H1E2
+       JMP  HSDRW
+HSBEG LI   R1,H1B1
+       LI   R5,H1B2
+       JMP  HSDRW
+HSNOV LI   R1,H1N1
+       LI   R5,H1N2
+HSDRW MOV  R5,@TXTP2
+       CLR  R0
+       LI   R2,22
+       LI   R3,WHITEC
+       BL   @CENTXT
+       LI   R0,2
+       MOV  @TXTP2,R1
+       LI   R2,24
+       LI   R3,GRAYC
+       BL   @CENTXT
+       B    *R9
+
+HUDTWO MOV  R11,R9
+       MOV  @DIFFIC,R0
+       JEQ  HTBEG
+       DEC  R0
+       JEQ  HTNOV
+       LI   R1,H2E1
+       LI   R5,H2E2
+       LI   R6,H2E3
+       JMP  HTDRW
+HTBEG LI   R1,H2B1
+       LI   R5,H2B2
+       LI   R6,H2B3
+       JMP  HTDRW
+HTNOV LI   R1,H2N1
+       LI   R5,H2N2
+       LI   R6,H2N3
+HTDRW MOV  R5,@TXTP2
+       MOV  R6,@TXTP3
+       CLR  R0
+       LI   R2,23
+       LI   R3,WHITEC
+       BL   @CENTXT
+       LI   R0,2
+       MOV  @TXTP2,R1
+       LI   R2,23
+       LI   R3,CYANC
+       BL   @CENTXT
+       LI   R0,4
+       MOV  @TXTP3,R1
+       LI   R2,23
+       LI   R3,GRAYC
+       BL   @CENTXT
+       B    *R9
+
+* CENTXT draws a pattern string centered on screen row R0.  PUTTXT draws
+* R2 characters at pattern address R0 and gives all scanlines color R3.
+CENTXT
+       MOV  R11,R7
+       LI   R4,32
+       S    R2,R4
+       SRL  R4,1
+       SLA  R4,3
+       SLA  R0,8
+       A    R4,R0
+       BL   @PUTTXT
+       B    *R7
+
+PUTTXT MOV  R11,R8
+       MOV  R0,R4
+       MOV  R2,R5
+       BL   @VWAD
+PTXLP  MOVB *R1+,R0
+       SRL  R0,8
+       AI   R0,-32
+       SLA  R0,3
+       AI   R0,FONTAB
+       MOV  R0,R6
+       MOVB *R6+,@VDPWD
+       MOVB *R6+,@VDPWD
+       MOVB *R6+,@VDPWD
+       MOVB *R6+,@VDPWD
+       MOVB *R6+,@VDPWD
+       MOVB *R6+,@VDPWD
+       MOVB *R6+,@VDPWD
+       MOVB *R6+,@VDPWD
+       DEC  R2
+       JNE  PTXLP
+       MOV  R4,R0
+       AI   R0,COLTB
+       BL   @VWAD
+       MOV  R5,R2
+       SLA  R2,3
+       MOV  R3,R1
+       BL   @VFILL
+       B    *R8
+
+* Decode the compact two-bitplane board record directly.  Logical holes are
+* rendered two character cells apart, leaving one cell for jump arrows.
+DRAWBD MOV  R11,R10
+       MOVB @2(R1),R2
+       SRL  R2,8
+       MOV  R2,@BDWID
+       MOVB @3(R1),R3
+       SRL  R3,8
+       MOV  R3,@BDHGT
+       LI   R4,12
+       A    R1,R4            * R4 = hole bitplane
+       CLR  R0
+       MOV  R3,R6
+BDMUL  A    R2,R0
+       DEC  R6
+       JNE  BDMUL
+       AI   R0,7
+       SRL  R0,3
+       MOV  R4,R5
+       A    R0,R5            * R5 = initial-peg bitplane
+       LI   R0,16
+       S    R2,R0
+       MOV  R0,@ORGCOL
+       LI   R0,15
+       S    R3,R0
+       MOV  R0,@ORGROW
+       CLR  R7               * logical y
+       CLR  R15              * bit number within current bytes
+       LI   R12,>8000
+       MOVB *R4,R13
+       MOVB *R5,R14
+BDYLP  MOV  R7,R0
+       SLA  R0,1
+       A    @ORGROW,R0
+       SLA  R0,1
+       MOV  R0,R1
+       MOV  @ROWTAB(R1),R8
+       MOV  @ORGCOL,R0
+       SLA  R0,3
+       A    R0,R8            * R8 = this cell's pattern address
+       CLR  R9               * logical x
+BDXLP  CZC  R12,R13
+       JEQ  BDNONE
+       CZC  R12,R14
+       JEQ  BDHOLE
+       MOV  R8,R0
+       LI   R1,PEGPAT
+       LI   R3,CYANC
+       BL   @PUTTIL
+       JMP  BDNONE
+BDHOLE MOV  R8,R0
+       LI   R1,HOLPAT
+       LI   R3,GRAYC
+       BL   @PUTTIL
+BDNONE AI   R8,16
+       INC  R9
+       INC  R15
+       CI   R15,8
+       JL   BDSHFT
+       CLR  R15
+       INC  R4
+       INC  R5
+       MOVB *R4,R13
+       MOVB *R5,R14
+       LI   R12,>8000
+       JMP  BDXNXT
+BDSHFT SRL  R12,1
+BDXNXT C    R9,@BDWID
+       JL   BDXLP
+       INC  R7
+       C    R7,@BDHGT
+       JL   BDYLP
+       B    *R10
+
+* Draw one eight-byte tile and its eight color bytes without disturbing the
+* board decoder's pointers and loop state.
+PUTTIL MOV  R11,R6
+       MOV  R0,R2
+       BL   @VWAD
+       LI   R0,8
+PTILP  MOVB *R1+,@VDPWD
+       DEC  R0
+       JNE  PTILP
+       MOV  R2,R0
+       AI   R0,COLTB
+       BL   @VWAD
+       MOVB R3,@VDPWD
+       MOVB R3,@VDPWD
+       MOVB R3,@VDPWD
+       MOVB R3,@VDPWD
+       MOVB R3,@VDPWD
+       MOVB R3,@VDPWD
+       MOVB R3,@VDPWD
+       MOVB R3,@VDPWD
+       B    *R6
+
+* ---------------------------------------------------------------------
+* Screen and timing helpers
+* ---------------------------------------------------------------------
+
+SCROFF MOV  R11,R9
+       BL   @VSYNC
+       LI   R0,>01A0
+       BL   @VWTR
+       B    *R9
+
+SCRON  MOV  R11,R9
+       LI   R0,>0002         * explicitly restore Graphics II mode
+       BL   @VWTR
+       LI   R0,>01E0
+       BL   @VWTR
+       B    *R9
+
+CLEAR  MOV  R11,R10
+       LI   R0,PATTB
+       BL   @VWAD
+       CLR  R1
+       LI   R2,TABLEN
+       BL   @VFILL
+       LI   R0,COLTB
+       BL   @VWAD
+       LI   R1,BLACKC
+       LI   R2,TABLEN
+       BL   @VFILL
+       B    *R10
+
+WAITF  MOV  R11,R9
+WAITLP BL   @VSYNC
+       DEC  R6
+       JNE  WAITLP
+       B    *R9
+
+* Wait R5 frames while checking for a new key or joystick press. Return NE.
+TWAIT  MOV  R11,R9
+TWTLP  BL   @VSYNC
+       BL   @INPUT
+       JNE  TWTKEY
+       DEC  R5
+       JNE  TWTLP
+       CLR  R0
+       B    *R9
+TWTKEY SETO R0
+       B    *R9
+
+* ---------------------------------------------------------------------
+* Color animation
+* ---------------------------------------------------------------------
+
+* Change the 22x6 logo in six VBlanks, one tile row per frame.  LOGBOTH
+* also updates PRESENTS to the same color after the final logo row.
+LOGCOL CLR  R7
+       JMP  LOGGO
+LOGBOTH
+       LI   R7,1
+LOGGO  MOV  R11,R9
+       LI   R3,LOGOC
+       LI   R6,6
+LOGFRM BL   @VSYNC
+       MOV  R3,R0
+       BL   @VWAD
+       LI   R2,LOGOW
+       BL   @VFILL
+       AI   R3,>0100
+       DEC  R6
+       JNE  LOGFRM
+       MOV  R7,R7
+       JEQ  LOGDONE
+       BL   @VSYNC
+       LI   R0,PRESCL
+       BL   @VWAD
+       LI   R2,PRESLN
+       BL   @VFILL
+LOGDONE
+       B    *R9
+
+* Same logo fill without waits, for a blanked screen.
+LOGRAW MOV  R11,R9
+       LI   R3,LOGOC
+       LI   R5,6
+LGRROW MOV  R3,R0
+       BL   @VWAD
+       LI   R2,LOGOW
+       BL   @VFILL
+       AI   R3,>0100
+       DEC  R5
+       JNE  LGRROW
+       B    *R9
+
+PRESCOL
+       MOV  R11,R9
+       BL   @VSYNC
+       LI   R0,PRESCL
+       BL   @VWAD
+       LI   R2,PRESLN
+       BL   @VFILL
+       B    *R9
+
+BOTWHITE
+       MOV  R11,R9
+       BL   @VSYNC
+       LI   R0,BOTCOL
+       BL   @VWAD
+       LI   R2,BOTLEN
+       BL   @VFILL
+       B    *R9
+
+PROMCOL
+       MOV  R11,R9
+       BL   @VSYNC
+       LI   R0,PROMCL
+       BL   @VWAD
+       LI   R2,PROMLN
+       BL   @VFILL
+       B    *R9
+
+* One 10 Hz color-shift step spread across six consecutive VBlanks.  Each
+* frame changes one 176-byte logo tile row and five or six 8-byte text cells;
+* the largest frame is 224 data writes.
+EFFECT MOV  R11,R9
+
+* R6 = address of this phase's 48 logo scanline colors.
+       MOV  @PHASE,R0
+       MOV  R0,R2
+       SLA  R0,5
+       SLA  R2,4
+       A    R2,R0
+       LI   R6,EFFTAB
+       A    R0,R6
+
+* R10 = address of this phase's 31 per-cell text colors.
+       MOV  @PHASE,R0
+       MOV  R0,R2
+       SLA  R0,5
+       S    R2,R0
+       LI   R10,TXTTAB
+       A    R0,R10
+
+       CLR  R3
+EFFRME BL   @VSYNC
+* Five text cells per frame, with the sixth frame taking the final six.
+       MOV  R3,R0
+       MOV  R0,R2
+       SLA  R0,5
+       SLA  R2,3
+       A    R2,R0
+       AI   R0,BOTCOL
+       BL   @VWAD
+       LI   R4,5
+       CI   R3,5
+       JNE  EFTEXT
+       INC  R4
+EFTEXT MOVB *R10+,R1
+       LI   R2,8
+       BL   @VFILL
+       DEC  R4
+       JNE  EFTEXT
+       LI   R7,1
+       BL   @EFFROW
+       CI   R3,6
+       JL   EFFRME
+
+       INC  @PHASE
+       MOV  @PHASE,R0
+       CI   R0,10
+       JL   EFFDON
+       CLR  @PHASE
+EFFDON B    *R9
+
+* Write R7 logo tile rows starting at row R3.  R6 points to the phase table.
+EFFROW MOV  R11,R8
+EFRLOP MOV  R3,R0
+       SLA  R0,8
+       AI   R0,LOGOC
+       BL   @VWAD
+       MOV  R3,R5
+       SLA  R5,3
+       A    R6,R5
+       LI   R4,22
+EFTILE MOV  R5,R2
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       DEC  R4
+       JNE  EFTILE
+       INC  R3
+       DEC  R7
+       JNE  EFRLOP
+       B    *R8
+
+SETCOL MOV  R11,R9
+       BL   @VWAD
+       BL   @VFILL
+       B    *R9
+
+* ---------------------------------------------------------------------
+* Keyboard, joystick, bank copy, and VDP primitives
+* ---------------------------------------------------------------------
+
+* Return R0 = a new KSCAN mode-5 key or joystick-1 action, zero for none.
+* Joystick directions and fire deliberately use the keyboard arrow/Enter
+* codes, keeping all menu and briefing logic device-independent.
+INPUT  MOV  R11,R10
+       BL   @KEY
+       JEQ  INJOY
+       MOVB @KEYVAL,R0
+       SRL  R0,8
+       JMP  INRET
+INJOY  BL   @JOYRD
+       MOV  R0,R1
+       SZC  @JOYOLD,R1
+       MOV  R0,@JOYOLD
+       MOV  R1,R1
+       JEQ  INNONE
+       LI   R2,JOYMAP
+INMAP  MOVB *R2+,R3
+       JEQ  INNONE
+       MOVB *R2+,R0
+       CZC  R3,R1
+       JEQ  INMAP
+       SRL  R0,8
+       JMP  INRET
+INNONE CLR  R0
+INRET  MOV  R0,R0
+       B    *R10
+
+* Read joystick 1.  R0 MSB bits: >10 up, >08 down, >04 right,
+* >02 left, >01 fire.  Hardware returns zero for pressed, so invert it.
+JOYRD  CLR  R12
+       SBZ  0
+       LI   R12,>002A
+       SBO  0
+       LI   R12,>0024
+       LI   R0,>0600
+       LDCR R0,3
+       LI   R12,>0006
+       SETO R0
+       STCR R0,8
+       INV  R0
+       ANDI R0,>1F00
+       B    *R11
+
+KEY    MOV  R11,R8
+       LI   R0,KSTKP
+       MOVB R0,@SUBSTK
+       LWPI GPLWS
+       BL   @KSCAN
+       LWPI WRKSP
+* KSCAN is console firmware and may restore the console's VDP mode shadow.
+* Put our Graphics II mode back before returning to the title loop.
+       LI   R0,>0002
+       BL   @VWTR
+       LI   R0,>01E0
+       BL   @VWTR
+       MOVB @STATUS,R0
+       ANDI R0,>2000
+       B    *R8
+
+* Wait for a fresh VBlank.  A five-millisecond entry guard is longer than the
+* 9918A blanking interval, preventing Classic99 from reasserting status bit 7
+* and counting the same VBlank again.  The following poll returns at the start
+* of a later VBlank, so callers still perform their VRAM writes while blanked.
+VSYNC  LI   R0,>0300
+VSYDLY DEC  R0
+       JNE  VSYDLY
+       MOVB @VDPST,R0     * discard the prior frame's latched status bit
+VSYSET MOVB @VDPST,R0
+       JLT  VSYDON
+       JMP  VSYSET
+VSYDON B    *R11
+
+COPYBK MOV  R11,R9
+       BL   @VWAD
+       MOV  R7,R0
+       BL   @BANKAD
+       BL   @SPCODE
+       B    *R9
+
+BANKAD MOV  R0,R2
+       ANDI R2,>0FFF
+       SLA  R2,1
+       AI   R2,>6000
+       MOV  R0,R3
+       SRL  R3,4
+       ANDI R3,>0F00
+       B    *R11
+
+* Runs from scratchpad: select R7's bank, copy R4 bytes, restore bank 0.
+VMBWB  MOV  R3,*R2
+VMBWLP MOVB *R1+,@VDPWD
+       DEC  R4
+       JNE  VMBWLP
+       CLR  @>6000
+       B    *R11
+VMBWBE
+
+* All callers supply a multiple of eight; unrolling keeps animated chunks
+* comfortably inside the vertical blank interval.
+VFILL  MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       AI   R2,-8
+       JNE  VFILL
+       B    *R11
+
+VWAD   ORI  R0,>4000
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       ANDI R0,>3FFF
+       B    *R11
+
+VWTR   ORI  R0,>8000
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       B    *R11
+
+* Graphics II registers (register number in MSB, value in LSB).
+G2REGS DATA >0002
+       DATA >01A0
+       DATA >0206
+       DATA >03FF
+       DATA >0403
+       DATA >0536
+       DATA >0607
+       DATA >0701
+       DATA 0
+
+DICPOS DATA >0840,>0B40,>0E40
+PLRPOS DATA >0940,>0D40
+ROWTAB DATA >0000,>0100,>0200,>0300,>0400,>0500,>0600,>0700
+       DATA >0800,>0900,>0A00,>0B00,>0C00,>0D00,>0E00,>0F00
+       DATA >1000,>1100,>1200,>1300,>1400,>1500,>1600,>1700
+JOYMAP BYTE >10,KUP,>08,KDOWN,>02,KLEFT,>04,KRIGHT,>01,KENTER,0
+       EVEN
+
+       COPY "effects.a99"
+       COPY "gameplay.a99"
+
+       END
