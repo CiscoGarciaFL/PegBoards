@@ -3,6 +3,19 @@
 **Peg Boards** is a retro game for the TI-99/4A and Apple IIe, based on Peg
 Solitaire with a two-player twist mode.
 
+## Repository layout
+
+- [`assets/source/`](assets/source/) contains source artwork shared by every
+  target.
+- [`boards/`](boards/) contains the canonical, platform-neutral board catalog.
+- [`shared/runtime/`](shared/runtime/) contains the portable C89 gameplay core.
+- [`designer/`](designer/) contains the cross-platform board-design
+  application and its tests.
+- [`targets/ti994a/`](targets/ti994a/) contains the TI-99/4A cartridge,
+  native assets, and build tools.
+- [`targets/apple2e/`](targets/apple2e/) is reserved for the Apple IIe game.
+- [`docs/`](docs/) contains shared formats, gameplay rules, and product plans.
+
 ## TI-99/4A cartridge
 
 The current TI cartridge vertical slice implements the complete publisher
@@ -15,15 +28,36 @@ assembly:
   hold, and blank transition.
 - The full-color Peg Boards title with a 0.75-second-on/0.25-second-off prompt
   and gray copyright line.
+- VGMComp2 playback of `assets/source/audio/title_song.sbf` across the complete
+  attract sequence. A key stops and mutes the song before the first menu; if
+  the song ends, the music and logo/title sequence restart together.
 - Sequential difficulty and player-count menus with keyboard and joystick
   control.
 - A five-second board briefing and the correct one-player or Player 1 HUD.
 - Three solver-validated prototype boards: orthogonal, diagonal-only, and
   mixed-axis.
+- A playable one-player board loop backed by the generated compact record:
+  mutable peg state, movable-peg navigation, eight-direction jump validation,
+  jump application, peg removal, and solved/stuck detection.
+- Result actions for retrying the board, starting it again as the current
+  difficulty's next-board placeholder, or returning to the title screen.
 
-The cartridge is a conventional 32 KiB `paged378` image. The full title is 12
+The board designer and cartridge share `boards/boards.json` as their handoff.
+Saving an edited prototype and rebuilding the cartridge regenerates its binary
+record, briefing ID/counts/par, HUD metadata, and score ceiling. The current TI
+rotation intentionally accepts one board per difficulty; cartridge board
+selection is the next catalog-expansion step.
+
+The cartridge is a conventional 64 KiB `paged378` image. The full title is 12
 KiB by itself, so it cannot fit in the TI cartridge's 8 KiB CPU window without
-paging. This uses only four banks and no GigaCart-specific behavior.
+paging. Six banks are currently used; two erased banks pad the image to the
+physical eight-bank ROM size expected by 378 hardware and emulators. Bank 4
+contains the attract controller, Tursi's public-domain VGMComp2 TI player,
+title song, and publisher-logo effect tables. Bank 5 contains the compact
+scrolling-board rows, leaving two complete banks for later music or game data.
+
+The reusable integration lessons from the title-music and attract-mode work
+are recorded in [TI-99/4A VGMComp2 and attract-mode engineering notes](docs/TI99_VGMCOMP2_AND_ATTRACT_NOTES.md).
 
 ### Build
 
@@ -31,14 +65,14 @@ Install [xdt99](https://github.com/endlos99/xdt99) at
 `~/tools/xdt99`, or set `XDT99` to its directory, then run:
 
 ```powershell
-python tools/build.py
+python targets/ti994a/tools/build.py
 ```
 
 The two logo BMP files are the visual masters for this animation. If either TI
 Artist instance is changed or regenerated, rebuild the foreground-only masks:
 
 ```powershell
-python tools/rebuild_logo_instances.py
+python targets/ti994a/tools/rebuild_logo_instances.py
 ```
 
 The asset build compares every TIAI pixel against its BMP master and stops on
@@ -50,23 +84,66 @@ value; the rebuild canonicalizes every non-black BMP pixel to a one bit.
 
 Outputs:
 
-- `build/pegboards8.bin` — 32 KiB Classic99-compatible 378 image. The trailing
+- `targets/ti994a/build/pegboards8.bin` — 64 KiB Classic99-compatible 378 image. The trailing
   `8` selects the non-inverted 378 layout.
-- `build/pegboards.rpk` — MAME `paged378` cartridge.
-- `build/asset_manifest.json` — decoded dimensions, placements, actual logo
+- `targets/ti994a/build/pegboards.rpk` — MAME `paged378` cartridge.
+- `targets/ti994a/build/asset_manifest.json` — decoded dimensions, placements, actual logo
   pixel-row bounds, palette choices, and per-VBlank write budgets.
-- `build/board_manifest.json` — encoded board sizes and solver-validation
+- `targets/ti994a/build/board_manifest.json` — encoded board sizes and solver-validation
   results.
+
+Run the board-format contract and golden-record tests with:
+
+```powershell
+python -m unittest discover -s designer/tests -v
+```
+
+The shared gameplay runtime is strict C89. Build and test it with the same
+CMake presets used by Realm Construction Set:
+
+```powershell
+Set-Location designer
+cmake --preset windows-mingw-debug
+cmake --build --preset windows-mingw-debug
+ctest --preset windows-mingw-debug
+Set-Location ..
+```
 
 The build reads the checked-in `.TIAI`/`.TIAK` sources directly. It validates
 that both publisher logos are 22×6 tiles, the title is 32×24 tiles, and no
 scheduled animated update exceeds 224 sequential VDP data writes in one
 vertical blank. Timing currently targets the NTSC console's 60 Hz frame rate.
 
-The board display is the current gameplay handoff point. `FCTN-9` returns to
-the title as a developer escape while cursor and jump interaction are added.
+### Current gameplay controls
 
-The compact portable record is documented in [`BOARD_FORMAT.md`](BOARD_FORMAT.md),
-the planned 50-board mix is in [`BOARD_CATALOG.md`](BOARD_CATALOG.md), and the
+- Arrow keys move between pegs that have at least one legal jump. Left/right
+  scan across rows and carry to the previous/next row; up/down scan columns and
+  carry to the previous/next column, with whole-board wrapping.
+- `Q`, `W`, `E`, `A`, `D`, `Z`, `X`, and `C` provide all eight directions.
+- Enter or joystick fire selects the highlighted peg; a direction then commits
+  a legal jump. Enter/fire again cancels selection. Selecting a peg draws an
+  arrow for each legal jump in the empty character cell between holes.
+- `FCTN-9` returns to the title as a developer escape.
+
+On solved or stuck results, left/right (or up/down) moves the cyan selector
+among `[R]ETRY`, `[N]EXT`, and `[Q]UIT`; Enter/fire activates it. The bracketed
+`R`, `N`, and `Q` keys remain direct shortcuts.
+
+Difficulty and player menus use the same bracketed-shortcut style. Before a
+stuck result, all remaining pegs blink for about four seconds, finish in white,
+then move one at a time into a recentered, space-separated row at the bottom of
+the board. The completed row holds for two seconds, and the result screen shows
+the preserved `PEGS LEFT` count.
+
+When input is idle, the active peg slowly pulses between white and its normal
+palette color. Any input immediately restores the white active-peg highlight.
+
+The one-player path is playable end to end. Two-player setup and HUD screens
+remain present, but independent two-player board states, clocks, scoring, and
+turn changes are not connected yet.
+
+The compact portable record is documented in
+[`docs/BOARD_FORMAT.md`](docs/BOARD_FORMAT.md), the planned 50-board mix is in
+[`docs/BOARD_CATALOG.md`](docs/BOARD_CATALOG.md), and the
 cross-platform authoring application is planned in
-[`BOARD_DESIGN_TOOL_PLAN.md`](BOARD_DESIGN_TOOL_PLAN.md).
+[`docs/BOARD_DESIGN_TOOL_PLAN.md`](docs/BOARD_DESIGN_TOOL_PLAN.md).

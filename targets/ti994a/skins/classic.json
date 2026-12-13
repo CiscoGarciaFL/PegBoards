@@ -1,0 +1,50 @@
+{
+  "format_version": 1,
+  "skin_id": "ti994a.classic.v1",
+  "target_id": "ti994a",
+  "mode_id": "graphics2",
+  "display_name": "Placeholder semantic wood",
+  "status": "placeholder",
+  "palette_id": "tms9918a",
+  "dynamic_surface": {
+    "fill_foreground": 10,
+    "edge_background": 1,
+    "notes": "Solid fill and crude one-bit 90/45 degree edges pending the final RetroVDP pattern set."
+  },
+  "surfaces": {
+    "square": {
+      "tile_size": [22, 22],
+      "pattern_path": "../assets/boards/ti99-256x192/board-square-base-pattern.TIAI",
+      "pattern_sha256": "002a3201e1263467a95afee259a1ec29bf1e5d0938b5f71655af0a74bbdb2f6f",
+      "color_path": "../assets/boards/ti99-256x192/board-square-base-pattern.TIAK",
+      "color_sha256": "5440b90888cbdf8e9997d120381628e36aba4b0741eed5847d0841a277f287f5",
+      "preview_path": "../assets/boards/ti99-256x192/native-previews/square.png"
+    },
+    "triangle": {
+      "tile_size": [29, 22],
+      "pattern_path": "../assets/boards/ti99-256x192/board-triangle-base-pattern.TIAI",
+      "pattern_sha256": "c2d77c691bbafd44b8adb8d96e42c0f42c2a09ba6c7a6aba3e1157ee449296a7",
+      "color_path": "../assets/boards/ti99-256x192/board-triangle-base-pattern.TIAK",
+      "color_sha256": "de2f9ea57d5e33b5226b4d943fd9e5e1156d2b30c8717dc94741c04be5985d8f",
+      "preview_path": "../assets/boards/ti99-256x192/native-previews/triangle.png"
+    },
+    "cross": {
+      "tile_size": [25, 23],
+      "pattern_path": "../assets/boards/ti99-256x192/BOARD-CROSS-BASE-PATTERN.TIAI",
+      "pattern_sha256": "9e13106bd38c9272ba1e191e1e0418f591d05006d273118c0a1bd8143e0402c0",
+      "color_path": "../assets/boards/ti99-256x192/BOARD-CROSS-BASE-PATTERN.TIAK",
+      "color_sha256": "d2e788bcca4eed6ef1b4dbd3cde306aa9fbb88f70e07806e8b62864386fe29b9",
+      "preview_path": "../assets/boards/ti99-256x192/native-previews/cross.png"
+    }
+  },
+  "roles": {
+    "occupied_peg": {
+      "pattern": [0, 60, 126, 255, 255, 126, 60, 0],
+      "foreground": 7
+    },
+    "empty_hole": {
+      "pattern": [0, 60, 66, 129, 129, 66, 60, 0],
+      "foreground": 14
+    }
+  }
+}

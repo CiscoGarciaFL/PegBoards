@@ -1,0 +1,33 @@
+{
+  "format_version": 1,
+  "profile_id": "apple2e.text40",
+  "target_id": "apple2e",
+  "mode_id": "text40",
+  "display_name": "Apple IIe 40-column",
+  "status": "provisional",
+  "cell_pixels": [7, 8],
+  "screen_cells": [40, 24],
+  "logical_spacing": [2, 2],
+  "board_margin_cells": 1,
+  "hud_layouts": {
+    "one_player": [
+      {"placement": "top", "reserved": [0, 0, 40, 2], "board_area": [0, 2, 40, 22]},
+      {"placement": "bottom", "reserved": [0, 22, 40, 2], "board_area": [0, 0, 40, 22]},
+      {"placement": "left", "reserved": [0, 0, 12, 24], "board_area": [12, 0, 28, 24]},
+      {"placement": "right", "reserved": [28, 0, 12, 24], "board_area": [0, 0, 28, 24]}
+    ],
+    "two_player": [
+      {"placement": "top", "reserved": [0, 0, 40, 3], "board_area": [0, 3, 40, 21]},
+      {"placement": "bottom", "reserved": [0, 21, 40, 3], "board_area": [0, 0, 40, 21]},
+      {"placement": "left", "reserved": [0, 0, 14, 24], "board_area": [14, 0, 26, 24]},
+      {"placement": "right", "reserved": [26, 0, 14, 24], "board_area": [0, 0, 26, 24]}
+    ]
+  },
+  "capacity_limits": {
+    "screen_cells": 960,
+    "hires_page_bytes": 8192,
+    "disk_bytes": 143360
+  },
+  "accepted_asset_formats": ["RetroVDP Apple II native v1"],
+  "compiler_strategy_id": "apple2e.tiles.provisional.v1"
+}

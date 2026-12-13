@@ -1,0 +1,931 @@
+* Peg Boards - bank 4 attract sequence and VGMComp2 title music
+*
+* This bank owns the machine from the first logo through the title screen.
+* VGMComp2 playback runs once per polled VBlank.  All large VRAM transfers
+* are chunked so neither music nor keyboard polling stalls while blanked.
+
+       BANK 0,>6000
+
+WRKSP  EQU  >8300
+SPCODE EQU  >8320
+GPLWS  EQU  >83E0
+KEYMOD EQU  >8374
+KEYVAL EQU  >8375
+STATUS EQU  >837C
+VR1CPY EQU  >83D4
+
+* VGMComp2's scalar state starts at >8340 and its stream table occupies
+* >837E through >83C5.  These final four bytes are attract-only counters.
+ATPHAS EQU  >83DC
+ATSTEP EQU  >83DE
+
+VDPWD  EQU  >8C00
+VDPWA  EQU  >8C02
+VDPST  EQU  >8802
+SNDWD  EQU  >8400
+KSCAN  EQU  >000E
+
+PATTB  EQU  >0000
+NAMETB EQU  >1800
+COLTB  EQU  >2000
+TABLEN EQU  >1800
+
+FPS    EQU  60
+ONESEC EQU  FPS
+TWOSEC EQU  2*FPS
+THREE  EQU  3*FPS
+
+BLACKC EQU  >1100
+BLUEC  EQU  >4100
+GRAYC  EQU  >E100
+WHITEC EQU  >F100
+CYANC  EQU  >7100
+
+LOGOC  EQU  >2928
+LOGOW  EQU  22*8
+TOPCOL EQU  >2758
+TOPLEN EQU  9*8
+PRESCL EQU  >3040
+PRESLN EQU  15*8
+BOTCOL EQU  COLTB+>1000
+BOTLEN EQU  31*8
+       .IFDEF TITLE_STAGE_TEST
+PROMCL EQU  >3638
+       .ELSE
+PROMCL EQU  >3038
+       .ENDIF
+PROMLN EQU  17*8
+
+BACKVR EQU  >0900
+BACKLN EQU  >0800
+SPECVR EQU  >0700
+SPECLN EQU  >0A00
+BACKSR EQU  >6000
+SPECSR EQU  >6800
+
+* Fixed bank entry used by the bank-0 scratchpad gateway.
+ATTRST LIMI 0
+       LWPI WRKSP
+
+* Install the bank-copy loop and bank-0 exit gateway in scratchpad.  They
+* continue executing while another cartridge bank replaces this one.
+       LI   R0,VMBWB
+       LI   R1,SPCODE
+       LI   R2,SPEND
+ATLDSP MOV  *R0+,*R1+
+       C    R0,R2
+       JL   ATLDSP
+
+ATREST LI   R1,TITLESONG
+       CLR  R2
+       BL   @StartSong
+       JMP  BACK
+
+* ---------------------------------------------------------------------
+* Back Trek Technologies
+* ---------------------------------------------------------------------
+BACK   BL   @ASCROF
+       JNE  BACKDN
+       BL   @ACLEAR
+       JNE  BACKDN
+* The title sequence replaces both name tables with scroll layouts. Restore
+* the identity map on every attract pass so looped publisher logos do not use
+* the prior title/triangle mapping.
+       LI   R7,5
+       LI   R0,NAMETB
+       LI   R1,>6000+NTIDEO
+       LI   R4,>0300
+       BL   @COPYBK
+       JNE  BACKDN
+       LI   R0,>0206
+       BL   @VWTR
+       LI   R7,3
+       LI   R0,BACKVR
+       LI   R1,BACKSR
+       LI   R4,BACKLN
+       BL   @COPYBK
+       JNE  BACKDN
+       BL   @SCRON
+
+       LI   R6,ONESEC       * hidden, black on black
+       BL   @AWAIT
+       JNE  BACKDN
+       LI   R1,BLUEC
+       BL   @LOGCOL
+       JNE  BACKDN
+       LI   R6,ONESEC
+       BL   @AWAIT
+       JNE  BACKDN
+       LI   R1,GRAYC         * reveal PRESENTS and keep it with the logo
+       BL   @LOGBOTH
+       JNE  BACKDN
+       LI   R6,ONESEC
+       BL   @AWAIT
+       JNE  BACKDN
+       LI   R1,WHITEC        * nearest available light gray
+       BL   @LOGBOTH
+       JNE  BACKDN
+       LI   R6,ONESEC
+       BL   @AWAIT
+       JNE  BACKDN
+       LI   R1,CYANC
+       BL   @LOGBOTH
+       JNE  BACKDN
+       LI   R6,THREE
+       BL   @AWAIT
+       JNE  BACKDN
+       JMP  SPECTR
+BACKDN B    @ATDONE
+
+* ---------------------------------------------------------------------
+* Spectrasoft
+* ---------------------------------------------------------------------
+SPECTR BL   @ASCROF
+       JNE  SPECDN
+       BL   @ACLEAR
+       JNE  SPECDN
+       LI   R7,3
+       LI   R0,SPECVR
+       LI   R1,SPECSR
+       LI   R4,SPECLN
+       BL   @COPYBK
+       JNE  SPECDN
+
+* Initial colors are prepared while the display is blanked.
+       LI   R1,GRAYC
+       BL   @LOGRAW
+       LI   R0,TOPCOL
+       LI   R1,WHITEC
+       LI   R2,TOPLEN
+       BL   @SETCOL
+       LI   R0,BOTCOL
+       LI   R1,GRAYC
+       LI   R2,BOTLEN
+       BL   @SETCOL
+       BL   @SCRON
+       LI   R6,ONESEC
+       BL   @AWAIT
+       JNE  SPECDN
+
+       CLR  @ATPHAS
+       LI   R0,40            * 40 shifts * 6 frames = 4 seconds
+       MOV  R0,@ATSTEP
+SPECLP BL   @EFFECT
+       JNE  SPECDN
+       DEC  @ATSTEP
+       JNE  SPECLP
+
+       LI   R1,WHITEC
+       BL   @LOGCOL
+       JNE  SPECDN
+       LI   R1,WHITEC
+       BL   @BOTWHITE
+       JNE  SPECDN
+       LI   R6,TWOSEC
+       BL   @AWAIT
+       JNE  SPECDN
+       JMP  TITLE
+SPECDN B    @ATDONE
+
+* ---------------------------------------------------------------------
+* Full title screen. The board artwork is cached in all three Graphics II
+* bands. Each animation position is assembled in the hidden name table, then
+* VDP register 2 changes at VBlank so the whole 8-pixel step appears at once.
+* ---------------------------------------------------------------------
+TITLE  BL   @ASCROF
+       JNE  TITABT
+       BL   @ACLEAR
+       JNE  TITABT
+
+* Fixed title header patterns and colors (rows 0-5).
+       LI   R7,1
+       LI   R0,PATTB
+       LI   R1,>6000
+       LI   R4,>0600
+       BL   @COPYBK
+       JNE  TITABT
+
+       LI   R7,1
+       LI   R0,COLTB
+       LI   R1,>7800
+       LI   R4,>0600
+       BL   @COPYBK
+       JNE  TITABT
+
+       JMP  TITGO
+TITABT B    @ATDONE
+TITGO
+       .IFDEF TITLE_STAGE_TEST
+       B    @TSTAGE
+       .ENDIF
+
+* Cache the compact board data at the pattern-code ranges used by each
+* screen band. Bands zero and one only need prefixes of the complete cache.
+       LI   R7,5
+       LI   R0,>0600
+       LI   R1,>6000+BCPATO
+       LI   R4,BC0LEN
+       BL   @COPYBK
+       JNE  TITABT
+       LI   R7,5
+       LI   R0,>2600
+       LI   R1,>6000+BCCOLO
+       LI   R4,BC0LEN
+       BL   @COPYBK
+       JNE  TITABT
+       LI   R7,5
+       LI   R0,>0800
+       LI   R1,>6000+BCPATO
+       LI   R4,BC1LEN
+       BL   @COPYBK
+       JNE  TITABT
+       LI   R7,5
+       LI   R0,>2800
+       LI   R1,>6000+BCCOLO
+       LI   R4,BC1LEN
+       BL   @COPYBK
+       JNE  TITABT
+       LI   R7,5
+       LI   R0,>1000
+       LI   R1,>6000+BCPATO
+       LI   R4,BC2LEN
+       BL   @COPYBK
+       JNE  TITABT
+       LI   R7,5
+       LI   R0,>3000
+       LI   R1,>6000+BCCOLO
+       LI   R4,BC2LEN
+       BL   @COPYBK
+       JNE  TITABT
+
+* Reassert code 255 as a black blank after all cache loads. The initial name
+* table uses this code everywhere below the title, so no cached or stale tile
+* can become visible while the first scroll position is being prepared.
+       LI   R0,>07F8
+       CLR  R1
+       LI   R2,8
+       BL   @AFILL
+       JNE  TITABT
+       LI   R0,>0FF8
+       CLR  R1
+       LI   R2,8
+       BL   @AFILL
+       JNE  TITABT
+       LI   R0,>17F8
+       CLR  R1
+       LI   R2,8
+       BL   @AFILL
+       JNE  TITABT
+       LI   R0,>27F8
+       LI   R1,BLACKC
+       LI   R2,8
+       BL   @AFILL
+       JNE  TITABT
+       LI   R0,>2FF8
+       LI   R1,BLACKC
+       LI   R2,8
+       BL   @AFILL
+       JNE  TITABT
+       LI   R0,>37F8
+       LI   R1,BLACKC
+       LI   R2,8
+       BL   @AFILL
+       JNE  TITABT
+
+* Install the header/blank template in the first name table and display it.
+       LI   R7,5
+       LI   R0,>1800
+       LI   R1,>6000+NTBASO
+       LI   R4,>0300
+       BL   @COPYBK
+       JNE  TITAB2
+       LI   R0,>0206
+       BL   @VWTR
+       BL   @ASCRON
+       JNE  TITAB2
+       .IFDEF TITLE_SCROLL_PREP_TEST
+       JMP  TSPWAIT
+       .ENDIF
+       JMP  TSCINI
+TITAB2 B    @ATDONE
+
+       .IFDEF TITLE_SCROLL_PREP_TEST
+* Diagnostic boundary: all normal banner/cache/name-table preparation and the
+* VBlank-synchronized screen enable have completed, but no scroll table has
+* been constructed or exposed yet.
+TSPWAIT BL   @AFRAME
+       CI   R0,1
+       JEQ  TSPDONE
+       CI   R0,2
+       JEQ  TSPHALT
+       JMP  TSPWAIT
+TSPHALT
+       BL   @StopSong
+       BL   @MUTE
+TSPIDLE
+       BL   @VSYNC
+       BL   @KEY
+       JEQ  TSPIDLE
+       LI   R0,1
+TSPDONE B    @ATDONE
+       .ENDIF
+
+TSCINI
+       LI   R0,22
+       MOV  R0,@ATSTEP
+TSCPOS
+* Even top rows build table >1C00 (R2=7); odd rows build >1800 (R2=6).
+       MOV  @ATSTEP,R0
+       ANDI R0,1
+       JNE  TSCODD
+       LI   R14,>1C00
+       LI   R15,>0207
+       JMP  TSCBLD
+TSCODD LI   R14,>1800
+       LI   R15,>0206
+TSCBLD LI   R7,5
+       MOV  R14,R0
+       LI   R1,>6000+NTBASO
+       LI   R4,>0300
+       BL   @COPYBK
+       JNE  TITLDN
+       BL   @NTOVER
+       BL   @AFLIP
+       JNE  TITLDN
+       DEC  @ATSTEP
+       MOV  @ATSTEP,R0
+       CI   R0,SCRTOP
+       JHE  TSCPOS
+
+       JMP  TSCEND
+TITLDN B    @ATDONE
+TSCEND
+
+* Codes 0-63 in band two are no longer used by the final board position.
+* Reuse them for the prompt and copyright before making the final table.
+       LI   R7,1
+       LI   R0,>1000
+       LI   R1,>7600
+       LI   R4,>0100
+       BL   @COPYBK
+       JNE  TITLDN
+       LI   R7,2
+       LI   R0,>3000
+       LI   R1,>6E00
+       LI   R4,>0100
+       BL   @COPYBK
+       JNE  TITLDN
+       LI   R7,1
+       LI   R0,>1100
+       LI   R1,>7700
+       LI   R4,>0100
+       BL   @COPYBK
+       JNE  TITLDN
+       LI   R7,2
+       LI   R0,>3100
+       LI   R1,>6F00
+       LI   R4,>0100
+       BL   @COPYBK
+       JNE  TITLDN
+
+* Build the final hidden table, then map rows 22-23 to cache codes 0-63.
+       LI   R14,>1800
+       LI   R7,5
+       MOV  R14,R0
+       LI   R1,>6000+NTBASO
+       LI   R4,>0300
+       BL   @COPYBK
+       JNE  TITLDN
+       LI   R0,SCRTOP
+       MOV  R0,@ATSTEP
+       BL   @NTOVER
+       LI   R0,>1AC0
+       BL   @VWAD
+       CLR  R1
+       LI   R2,64
+TSCFOO MOVB R1,@VDPWD
+       AI   R1,>0100
+       DEC  R2
+       JNE  TSCFOO
+       LI   R15,>0206
+       BL   @AFLIP
+       JNE  TITLDN
+       JMP  TITLEL
+
+TITLEL LI   R6,45            * prompt on for 0.75 seconds
+       BL   @AWAIT
+       JNE  TITLDN
+       LI   R1,BLACKC
+       BL   @PROMCOL
+       JNE  TITLDN
+       LI   R6,15            * prompt off for 0.25 seconds
+       BL   @AWAIT
+       JNE  TITLDN
+       LI   R1,WHITEC
+       BL   @PROMCOL
+       JNE  TITLDN
+       JMP  TITLEL
+
+       .IFDEF TITLE_STAGE_TEST
+* Diagnostic title-stage endpoint. It deliberately bypasses every triangle
+* cache and scroll operation: fixed banner, blank center, and footer only.
+TSTAGE
+       LI   R7,1
+       LI   R0,>1600
+       LI   R1,>7600
+       LI   R4,>0100
+       BL   @COPYBK
+       JNE  TSTABT
+       LI   R7,2
+       LI   R0,>3600
+       LI   R1,>6E00
+       LI   R4,>0100
+       BL   @COPYBK
+       JNE  TSTABT
+       LI   R7,1
+       LI   R0,>1700
+       LI   R1,>7700
+       LI   R4,>0100
+       BL   @COPYBK
+       JNE  TSTABT
+       LI   R7,2
+       LI   R0,>3700
+       LI   R1,>6F00
+       LI   R4,>0100
+       BL   @COPYBK
+       JNE  TSTABT
+
+* Code 255 is the center-field blank. Copyright column 31 is intentionally
+* blank too, so clearing it preserves the complete visible footer.
+       LI   R0,>17F8
+       CLR  R1
+       LI   R2,8
+       BL   @AFILL
+       JNE  TSTABT
+       LI   R0,>37F8
+       LI   R1,BLACKC
+       LI   R2,8
+       BL   @AFILL
+       JNE  TSTABT
+
+* Start from the generated header/blank template, then identity-map the two
+* footer rows to band-two codes 192-255.
+       LI   R7,5
+       LI   R0,>1800
+       LI   R1,>6000+NTBASO
+       LI   R4,>0300
+       BL   @COPYBK
+       JNE  TSTABT
+       LI   R0,>1AC0
+       BL   @VWAD
+       LI   R1,>C000
+       LI   R2,64
+TSTNAM MOVB R1,@VDPWD
+       AI   R1,>0100
+       DEC  R2
+       JNE  TSTNAM
+       LI   R0,>0206
+       BL   @VWTR
+       BL   @ASCRON
+       JNE  TSTABT
+       JMP  TITLEL
+TSTABT B    @ATDONE
+       .ENDIF
+
+* Overlay the board position in ATSTEP onto hidden name table R14. The table
+* is never displayed while it is written, so only the later R2 switch needs
+* VBlank timing. SCROWT stores column, tile count, and first cache code.
+NTOVER MOV  R11,R13
+       LI   R6,SCRFST
+NTOVLP MOV  R6,R0
+       AI   R0,-SCRFST
+       MOV  R0,R12
+       SLA  R0,2
+       SLA  R12,1
+       A    R12,R0
+       LI   R12,SCROWT
+       A    R0,R12
+       MOV  *R12+,R3
+       MOV  *R12+,R4
+       MOV  *R12,R5
+
+       MOV  @ATSTEP,R1
+       A    R6,R1
+       AI   R1,-SCRFST
+       CI   R1,23
+       JHE  NTOVOK
+       MOV  R1,R0
+       SLA  R0,5
+       A    R14,R0
+       A    R3,R0
+       BL   @VWAD
+       CI   R1,8
+       JHE  NTOVWR
+       AI   R5,>C000        * band-zero board cache begins at code 192
+NTOVWR MOVB R5,@VDPWD
+       AI   R5,>0100
+       DEC  R4
+       JNE  NTOVWR
+       INC  R6
+       CI   R6,SCRLST
+       JLE  NTOVLP
+NTOVOK CLR  R0
+       B    *R13
+
+* R0=1 means a key was pressed; R0=2 means the song ended.  A completed
+* song restarts both the music and the complete logo/title sequence.
+ATDONE CI   R0,1
+       JEQ  ATEXIT
+       B    @ATREST
+ATEXIT BL   @StopSong
+       BL   @MUTE
+* SPEXIT must execute from its relocated scratchpad copy.  Switching bank 0
+* while fetching this sequence from bank 4 makes the following instruction
+* come from the same address in the wrong bank.
+       B    @SPCODE+SPEXIT-VMBWB
+
+* ---------------------------------------------------------------------
+* Frame, keyboard, and screen helpers
+* ---------------------------------------------------------------------
+
+* Enable a fully prepared screen at the start of VBlank. This avoids exposing
+* a partial raster when transitioning from the blanked setup interval.
+ASCRON MOV  R11,R10
+       BL   @VSYNC
+       LI   R0,>E000
+       MOVB R0,@VR1CPY
+       LI   R0,>0002
+       BL   @VWTR
+       LI   R0,>01E0
+       BL   @VWTR
+       JMP  AFSERV
+
+* Flip the prepared name table at the very start of VBlank, before music and
+* KSCAN consume any of the blanking interval. R15 is the VDP register command.
+AFLIP  MOV  R11,R10
+       BL   @VSYNC
+       MOV  R15,R0
+       BL   @VWTR
+       JMP  AFSERV
+
+* One attract frame: wait for VBlank, advance VGMComp2, then poll KSCAN.
+* Return R0=0 for no event, 1 for a key, or 2 when the song is complete.
+* SongLoop gets the GPL workspace so all caller registers survive.
+AFRAME MOV  R11,R10
+       BL   @VSYNC
+AFSERV
+       LWPI GPLWS
+       BL   @SongLoop
+       LWPI WRKSP
+       MOVB @songActive,R0
+       ANDI R0,>0100
+       JEQ  AFSONG
+       BL   @KEY
+       JEQ  AFNONE
+       LI   R0,1
+       JMP  AFRET
+AFSONG LI   R0,2
+       JMP  AFRET
+AFNONE LI   R0,0
+AFRET  B    *R10
+
+* Wait R6 frames while keeping music and keyboard polling alive.
+AWAIT  MOV  R11,R9
+AWAITL BL   @AFRAME
+       JNE  AWAITR
+       DEC  R6
+       JNE  AWAITL
+       LI   R0,0
+AWAITR B    *R9
+
+ASCROF MOV  R11,R9
+       BL   @AFRAME
+       JNE  ASCRET
+       LI   R0,>A000
+       MOVB R0,@VR1CPY
+       LI   R0,>01A0
+       BL   @VWTR
+       LI   R0,0
+ASCRET B    *R9
+
+SCRON  MOV  R11,R9
+       LI   R0,>E000
+       MOVB R0,@VR1CPY
+       LI   R0,>0002
+       BL   @VWTR
+       LI   R0,>01E0
+       BL   @VWTR
+       B    *R9
+
+* Clear both Graphics II pattern and color tables in 224-byte chunks.
+ACLEAR MOV  R11,R7
+       LI   R0,PATTB
+       CLR  R1
+       LI   R2,TABLEN
+       BL   @AFILL
+       JNE  ACLRET
+       LI   R0,COLTB
+       LI   R1,BLACKC
+       LI   R2,TABLEN
+       BL   @AFILL
+ACLRET B    *R7
+
+* Fill R2 bytes at VDP R0 with R1.  Sizes supplied here are multiples of 8.
+AFILL  MOV  R11,R9
+       MOV  R0,R5
+       MOV  R1,R12
+       MOV  R2,R6
+AFILLL BL   @AFRAME
+       JNE  AFILLR
+       LI   R4,224
+       C    R6,R4
+       JHE  AFILLG
+       MOV  R6,R4
+AFILLG MOV  R5,R0
+       BL   @VWAD
+       MOV  R12,R1
+       MOV  R4,R3
+       MOV  R4,R2
+       BL   @VFILL
+       A    R3,R5
+       S    R3,R6
+       JNE  AFILLL
+       LI   R0,0
+AFILLR B    *R9
+
+* KSCAN mode 5; return nonzero for a newly reported key.
+KEY    MOV  R11,R8
+* KSCAN pushes a two-byte GROM return address at >8300+[>8373].  Keep that
+* temporary sub-stack between the player scalars and strDat.
+       LI   R0,>5000
+       MOVB R0,@>8373
+       LWPI GPLWS
+* SongLoop is allowed to destroy the complete GPL workspace.  Restore the
+* console port images that KSCAN expects in GPL R13-R15 before calling it.
+       LI   R13,>9800
+       LI   R14,>0100
+       LI   R15,>8C02
+       BL   @KSCAN
+       LWPI WRKSP
+       LI   R0,>0002
+       BL   @VWTR
+* Restore the current display state. Blanked transfers keep >A0 in VR1CPY;
+* visible scenes keep >E0. Hard-coding >E0 here exposed cache construction.
+       CLR  R0
+       MOVB @VR1CPY,R0
+       SWPB R0
+       ORI  R0,>0100
+       BL   @VWTR
+       MOVB @STATUS,R0
+       ANDI R0,>2000
+       B    *R8
+
+MUTE   LI   R1,>9F00
+       MOVB R1,@SNDWD
+       LI   R1,>BF00
+       MOVB R1,@SNDWD
+       LI   R1,>DF00
+       MOVB R1,@SNDWD
+       LI   R1,>FF00
+       MOVB R1,@SNDWD
+       B    *R11
+
+* ---------------------------------------------------------------------
+* Banked VRAM transfers
+* ---------------------------------------------------------------------
+
+* Copy R4 bytes from bank R7 / CPU R1 to VDP R0.  Each 224-byte chunk
+* starts at a new attract frame so long blanked loads do not stall music.
+COPYBK MOV  R11,R9
+       MOV  R0,R6
+       MOV  R4,R5
+CPBKLP BL   @AFRAME
+       JNE  CPBKRT
+       LI   R12,224
+       C    R5,R12
+       JHE  CPBKGO
+       MOV  R5,R12
+CPBKGO MOV  R6,R0
+       BL   @VWAD
+       MOV  R7,R0
+       BL   @BANKAD
+       MOV  R12,R4
+       BL   @SPCODE
+       A    R12,R6
+       S    R12,R5
+       JNE  CPBKLP
+       LI   R0,0
+CPBKRT B    *R9
+
+BANKAD MOV  R0,R2
+       ANDI R2,>0FFF
+       SLA  R2,1
+       AI   R2,>6000
+       MOV  R0,R3
+       SRL  R3,4
+       ANDI R3,>0F00
+       B    *R11
+
+* This block is copied to SPCODE. VMBWB restores bank 4 after each source
+* transfer. SPEXIT selects bank 0 and enters its fixed menu gateway.
+VMBWB  MOV  R3,*R2
+VMBWLP MOVB *R1+,@VDPWD
+       DEC  R4
+       JNE  VMBWLP
+       CLR  @>6008
+       B    *R11
+SPEXIT CLR  @>6000
+       B    @>6020
+SPEND
+
+* ---------------------------------------------------------------------
+* Logo and title color animation
+* ---------------------------------------------------------------------
+
+LOGCOL CLR  R7
+       JMP  LOGGO
+LOGBOTH
+       LI   R7,1
+LOGGO  MOV  R11,R9
+       LI   R3,LOGOC
+       LI   R6,6
+LOGFRM BL   @AFRAME
+       JNE  LOGDONE
+       MOV  R3,R0
+       BL   @VWAD
+       LI   R2,LOGOW
+       BL   @VFILL
+       AI   R3,>0100
+       DEC  R6
+       JNE  LOGFRM
+       MOV  R7,R7
+       JEQ  LOGOK
+       BL   @AFRAME
+       JNE  LOGDONE
+       LI   R0,PRESCL
+       BL   @VWAD
+       LI   R2,PRESLN
+       BL   @VFILL
+LOGOK  LI   R0,0
+LOGDONE
+       B    *R9
+
+LOGRAW MOV  R11,R9
+       LI   R3,LOGOC
+       LI   R5,6
+LGRROW MOV  R3,R0
+       BL   @VWAD
+       LI   R2,LOGOW
+       BL   @VFILL
+       AI   R3,>0100
+       DEC  R5
+       JNE  LGRROW
+       B    *R9
+
+BOTWHITE
+       MOV  R11,R9
+       BL   @AFRAME
+       JNE  BOTWRT
+       LI   R0,BOTCOL
+       BL   @VWAD
+       LI   R2,BOTLEN
+       BL   @VFILL
+       LI   R0,0
+BOTWRT B    *R9
+
+PROMCOL
+       MOV  R11,R9
+       BL   @AFRAME
+       JNE  PROMRT
+       LI   R0,PROMCL
+       BL   @VWAD
+       LI   R2,PROMLN
+       BL   @VFILL
+       LI   R0,0
+PROMRT B    *R9
+
+* One 10 Hz color-shift step spread across six consecutive VBlanks.
+EFFECT MOV  R11,R9
+       MOV  @ATPHAS,R0
+       MOV  R0,R2
+       SLA  R0,5
+       SLA  R2,4
+       A    R2,R0
+       LI   R6,EFFTAB
+       A    R0,R6
+
+       MOV  @ATPHAS,R0
+       MOV  R0,R2
+       SLA  R0,5
+       S    R2,R0
+       LI   R12,TXTTAB
+       A    R0,R12
+
+       CLR  R3
+EFFRME BL   @AFRAME
+       JNE  EFFDON
+       MOV  R3,R0
+       MOV  R0,R2
+       SLA  R0,5
+       SLA  R2,3
+       A    R2,R0
+       AI   R0,BOTCOL
+       BL   @VWAD
+       LI   R4,5
+       CI   R3,5
+       JNE  EFTEXT
+       INC  R4
+EFTEXT MOVB *R12+,R1
+       LI   R2,8
+       BL   @VFILL
+       DEC  R4
+       JNE  EFTEXT
+       LI   R7,1
+       BL   @EFFROW
+       CI   R3,6
+       JL   EFFRME
+
+       INC  @ATPHAS
+       MOV  @ATPHAS,R0
+       CI   R0,10
+       JL   EFFOK
+       CLR  @ATPHAS
+EFFOK  LI   R0,0
+EFFDON B    *R9
+
+EFFROW MOV  R11,R8
+EFRLOP MOV  R3,R0
+       SLA  R0,8
+       AI   R0,LOGOC
+       BL   @VWAD
+       MOV  R3,R5
+       SLA  R5,3
+       A    R6,R5
+       LI   R4,22
+EFTILE MOV  R5,R2
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       MOVB *R2+,@VDPWD
+       DEC  R4
+       JNE  EFTILE
+       INC  R3
+       DEC  R7
+       JNE  EFRLOP
+       B    *R8
+
+SETCOL MOV  R11,R9
+       BL   @VWAD
+       BL   @VFILL
+       B    *R9
+
+* ---------------------------------------------------------------------
+* VDP primitives
+* ---------------------------------------------------------------------
+
+VSYNC  LI   R0,>0300
+VSYDLY DEC  R0
+       JNE  VSYDLY
+       MOVB @VDPST,R0
+VSYSET MOVB @VDPST,R0
+       JLT  VSYDON
+       JMP  VSYSET
+VSYDON B    *R11
+
+VFILL  MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       AI   R2,-8
+       JNE  VFILL
+       B    *R11
+
+VWAD   ORI  R0,>4000
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       ANDI R0,>3FFF
+       B    *R11
+
+VWTR   ORI  R0,>8000
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       B    *R11
+
+       COPY "../build/effects.a99"
+       COPY "../build/title_scroll.a99"
+       COPY "../build/title_song.a99"
+       COPY "../vendor/vgmcomp2/tiSNonly.asm"
+
+       END

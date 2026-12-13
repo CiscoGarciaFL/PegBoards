@@ -1,0 +1,55 @@
+* Peg Boards - minimal VGMComp2 / SBF playback test cartridge
+*
+* Deliberately contains no graphics setup, bank switching, or KSCAN.  It
+* starts title_song.sbf, advances the player once per VBlank, and restarts
+* the song when VGMComp2 clears songActive.
+
+       BANK 0,>6000
+
+WRKSP  EQU  >8300
+GPLWS  EQU  >83E0
+VDPST  EQU  >8802
+
+       BYTE >AA,>01,>00,>00
+       DATA 0
+       DATA PROGS
+       DATA 0
+       DATA 0
+PROGS  DATA 0
+       DATA START
+       BYTE 10
+       TEXT 'AUDIO TEST'
+       EVEN
+
+START  LIMI 0
+       LWPI WRKSP
+
+REPLAY LI   R1,TITLESONG
+       CLR  R2
+       BL   @StartSong
+
+PLAY   BL   @VSYNC
+       LWPI GPLWS
+       BL   @SongLoop
+       LWPI WRKSP
+       MOVB @songActive,R0
+       ANDI R0,>0100
+       JNE  PLAY
+       JMP  REPLAY
+
+* Poll one fresh 60 Hz VBlank before each player tick.
+VSYNC  LI   R0,>0300
+VSYDLY DEC  R0
+       JNE  VSYDLY
+       MOVB @VDPST,R0
+VSYSET MOVB @VDPST,R0
+       JLT  VSYDON
+       JMP  VSYSET
+VSYDON B    *R11
+
+       EVEN
+       COPY "../build/title_song.a99"
+       EVEN
+       COPY "../vendor/vgmcomp2/tiSNonly.asm"
+
+       END

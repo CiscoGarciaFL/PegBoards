@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pegboards:schema:boards:v1",
+  "title": "Peg Boards catalog version 1",
+  "description": "Canonical authoring catalog for platform-neutral Peg Boards definitions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "boards"],
+  "properties": {
+    "format_version": {
+      "const": 1
+    },
+    "boards": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/board"
+      }
+    }
+  },
+  "$defs": {
+    "board": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "number",
+        "difficulty",
+        "axes",
+        "par_seconds",
+        "base_points",
+        "two_player",
+        "rows"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[BNE][0-9]{2}$"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["beginner", "novice", "expert"]
+        },
+        "axes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "horizontal",
+              "vertical",
+              "diagonal_down",
+              "diagonal_up"
+            ]
+          }
+        },
+        "par_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "base_points": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "two_player": {
+          "type": "boolean"
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 15,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 15,
+            "pattern": "^[ O.]+$"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "difficulty": {
+                "const": "beginner"
+              }
+            },
+            "required": ["difficulty"]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "pattern": "^B[0-9]{2}$"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "difficulty": {
+                "const": "novice"
+              }
+            },
+            "required": ["difficulty"]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "pattern": "^N[0-9]{2}$"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "difficulty": {
+                "const": "expert"
+              }
+            },
+            "required": ["difficulty"]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "pattern": "^E[0-9]{2}$"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

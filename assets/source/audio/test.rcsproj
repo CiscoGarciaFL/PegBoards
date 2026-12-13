@@ -1,0 +1,13 @@
+{
+  "format": "retrochiptune-project",
+  "version": 1,
+  "name": "test",
+  "targets": [
+    {
+      "id": "sn76489.ti99",
+      "pageSize": 8192
+    }
+  ],
+  "sounds": [],
+  "banks": []
+}

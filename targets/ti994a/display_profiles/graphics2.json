@@ -1,0 +1,34 @@
+{
+  "format_version": 1,
+  "profile_id": "ti994a.graphics2",
+  "target_id": "ti994a",
+  "mode_id": "graphics2",
+  "display_name": "TI-99/4A Graphics II",
+  "status": "supported",
+  "cell_pixels": [8, 8],
+  "screen_cells": [32, 24],
+  "logical_spacing": [2, 2],
+  "board_margin_cells": 1,
+  "hud_layouts": {
+    "one_player": [
+      {"placement": "top", "reserved": [0, 0, 32, 2], "board_area": [0, 2, 32, 22]},
+      {"placement": "bottom", "reserved": [0, 22, 32, 2], "board_area": [0, 0, 32, 22]},
+      {"placement": "left", "reserved": [0, 0, 10, 24], "board_area": [10, 0, 22, 24]},
+      {"placement": "right", "reserved": [22, 0, 10, 24], "board_area": [0, 0, 22, 24]}
+    ],
+    "two_player": [
+      {"placement": "top", "reserved": [0, 0, 32, 3], "board_area": [0, 3, 32, 21]},
+      {"placement": "bottom", "reserved": [0, 21, 32, 3], "board_area": [0, 0, 32, 21]},
+      {"placement": "left", "reserved": [0, 0, 12, 24], "board_area": [12, 0, 20, 24]},
+      {"placement": "right", "reserved": [20, 0, 12, 24], "board_area": [0, 0, 20, 24]}
+    ]
+  },
+  "capacity_limits": {
+    "patterns": 768,
+    "colors": 768,
+    "name_table_cells": 768,
+    "cartridge_bank_bytes": 8192
+  },
+  "accepted_asset_formats": ["TIAI", "TIAK"],
+  "compiler_strategy_id": "ti994a.graphics2.tiles.v1"
+}
