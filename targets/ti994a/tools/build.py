@@ -85,6 +85,27 @@ def assemble_attract() -> bytes:
     return data
 
 
+def assemble_menu() -> bytes:
+    run(
+        sys.executable,
+        find_xas99(),
+        "-b",
+        "-R",
+        TARGET_ROOT / "src" / "menu.a99",
+        "-L",
+        BUILD / "menu.lst",
+        "-o",
+        BUILD,
+    )
+    path = BUILD / "menu.bin"
+    if not path.is_file():
+        raise SystemExit("xas99 did not produce the menu bank binary")
+    data = path.read_bytes()
+    if len(data) > BANK_SIZE:
+        raise SystemExit(f"menu bank is {len(data)} bytes; maximum is {BANK_SIZE}")
+    return data
+
+
 def assemble_attract_variant(output_name: str, define: str) -> bytes:
     output = BUILD / output_name
     if output.is_file():
@@ -170,6 +191,7 @@ def main() -> None:
     BUILD.mkdir(parents=True, exist_ok=True)
     bank_zero = assemble()
     attract = assemble_attract()
+    menu = assemble_menu()
     attract_stage_test = assemble_attract_variant(
         "attract_stage_test.bin", "TITLE_STAGE_TEST"
     )
@@ -196,7 +218,7 @@ def main() -> None:
         splash,
         attract,
         title_board,
-        b"",
+        menu,
         b"",
     )
     image = BUILD / "pegboards8.bin"
@@ -213,7 +235,7 @@ def main() -> None:
         splash,
         attract_stage_test,
         title_board,
-        b"",
+        menu,
         b"",
     )
     with stage_test_image.open("wb") as output:
@@ -228,7 +250,7 @@ def main() -> None:
         splash,
         attract_scroll_prep_test,
         title_board,
-        b"",
+        menu,
         b"",
     )
     with scroll_prep_test_image.open("wb") as output:
@@ -237,7 +259,7 @@ def main() -> None:
     print(
         f"{image.relative_to(REPOSITORY_ROOT)}: "
         f"{image.stat().st_size // 1024} KiB, 8 paged378 banks "
-        f"(6 used, 2 erased padding banks)"
+        f"(7 used, 1 erased padding bank)"
     )
     print(f"{rpk.relative_to(REPOSITORY_ROOT)}: MAME paged378 cartridge")
     print(

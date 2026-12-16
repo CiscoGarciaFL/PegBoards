@@ -8,6 +8,7 @@ TARGET_ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY_ROOT = TARGET_ROOT.parent.parent
 BUILD = TARGET_ROOT / "build"
 TITLE_SONG = REPOSITORY_ROOT / "assets" / "source" / "audio" / "title_song.sbf"
+MENU_SONG = REPOSITORY_ROOT / "assets" / "source" / "audio" / "menu_song.sbf"
 
 
 def byte_lines(label: str, data: bytes, width: int = 16) -> list[str]:
@@ -20,16 +21,22 @@ def byte_lines(label: str, data: bytes, width: int = 16) -> list[str]:
 
 
 def main() -> None:
-    if not TITLE_SONG.is_file():
-        raise SystemExit(f"missing title song: {TITLE_SONG}")
-    data = TITLE_SONG.read_bytes()
-    if len(data) < 2:
-        raise SystemExit(f"title song is not a valid SBF payload: {TITLE_SONG}")
-
     BUILD.mkdir(parents=True, exist_ok=True)
-    output = BUILD / "title_song.a99"
-    output.write_text("\n".join(byte_lines("TITLESONG", data)) + "\n", encoding="ascii")
-    print(f"{output.relative_to(REPOSITORY_ROOT)}: {len(data)} SBF bytes")
+    for source, output_name, label in (
+        (TITLE_SONG, "title_song.a99", "TITLESONG"),
+        (MENU_SONG, "menu_song.a99", "MENUSONG"),
+    ):
+        if not source.is_file():
+            raise SystemExit(f"missing song: {source}")
+        data = source.read_bytes()
+        if len(data) < 2:
+            raise SystemExit(f"song is not a valid SBF payload: {source}")
+        output = BUILD / output_name
+        output.write_text(
+            "\n".join(byte_lines(label, data)) + "\n",
+            encoding="ascii",
+        )
+        print(f"{output.relative_to(REPOSITORY_ROOT)}: {len(data)} SBF bytes")
 
 
 if __name__ == "__main__":

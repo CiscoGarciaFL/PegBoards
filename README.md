@@ -31,9 +31,13 @@ assembly:
 - VGMComp2 playback of `assets/source/audio/title_song.sbf` across the complete
   attract sequence. A key stops and mutes the song before the first menu; if
   the song ends, the music and logo/title sequence restart together.
+- VGMComp2 playback of `assets/source/audio/menu_song.sbf` across the
+  difficulty and player-count menus.
 - Sequential difficulty and player-count menus with keyboard and joystick
-  control.
-- A five-second board briefing and the correct one-player or Player 1 HUD.
+  control, full-width dark-red/yellow selection bars, and a selectable Quit
+  action that returns to the attract sequence.
+- A key/fire-gated board briefing with separate yellow identity/difficulty and
+  red statistics windows, followed by the correct one-player or Player 1 HUD.
 - Three solver-validated prototype boards: orthogonal, diagonal-only, and
   mixed-axis.
 - A playable one-player board loop backed by the generated compact record:
@@ -50,11 +54,13 @@ selection is the next catalog-expansion step.
 
 The cartridge is a conventional 64 KiB `paged378` image. The full title is 12
 KiB by itself, so it cannot fit in the TI cartridge's 8 KiB CPU window without
-paging. Six banks are currently used; two erased banks pad the image to the
+paging. Seven banks are currently used; one erased bank pads the image to the
 physical eight-bank ROM size expected by 378 hardware and emulators. Bank 4
 contains the attract controller, Tursi's public-domain VGMComp2 TI player,
 title song, and publisher-logo effect tables. Bank 5 contains the compact
-scrolling-board rows, leaving two complete banks for later music or game data.
+scrolling-board rows. Bank 6 contains the setup-menu controller, a second
+VGMComp2 player instance, and the menu song, leaving one complete bank for
+later music or game data.
 
 The reusable integration lessons from the title-music and attract-mode work
 are recorded in [TI-99/4A VGMComp2 and attract-mode engineering notes](docs/TI99_VGMCOMP2_AND_ATTRACT_NOTES.md).
@@ -126,10 +132,18 @@ vertical blank. Timing currently targets the NTSC console's 60 Hz frame rate.
 - `FCTN-9` returns to the title as a developer escape.
 
 On solved or stuck results, left/right (or up/down) moves the cyan selector
-among `[R]ETRY`, `[N]EXT`, and `[Q]UIT`; Enter/fire activates it. The bracketed
-`R`, `N`, and `Q` keys remain direct shortcuts.
+among `R)ETRY`, `N)EXT`, and `Q)UIT`; Enter/fire activates it. The `R`, `N`,
+and `Q` keys remain direct shortcuts.
 
-Difficulty and player menus use the same bracketed-shortcut style. Before a
+Difficulty and player menus use a common selection bar sized to their longest
+item plus one character cell on each side. The active bar uses yellow text on
+dark red; inactive items use black text on a gray box with a checkerboard
+shadow along the left and bottom edges. All options share one popup-style
+box rather than having separate item boxes. Shortcuts use the compact
+`O)ption` style. Moving the selection plays a short noise tick over the menu
+song. Confirming plays a three-step rising cue, hides the other labels, and flashes the
+chosen row, then holds briefly so the sound and visual can settle before
+continuing. `Q` selects the visible Quit action directly. Before a
 stuck result, all remaining pegs blink for about four seconds, finish in white,
 then move one at a time into a recentered, space-separated row at the bottom of
 the board. The completed row holds for two seconds, and the result screen shows

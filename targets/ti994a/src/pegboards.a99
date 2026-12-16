@@ -9,6 +9,7 @@
 * Bank 2: remaining 4096 title color bytes
 * Bank 3: Back Trek and Spectrasoft prepared pattern rectangles
 * Bank 4: attract code, VGMComp2 player, title song, and effect tables
+* Bank 6: setup-menu controller, VGMComp2 player, and menu song
 
        BANK 0,>6000
 
@@ -56,6 +57,12 @@ NAVDIR EQU  >83BE
 PEGSTA EQU  >83C0          * 29-byte mutable peg plane through >83DC
 BLINK  EQU  >83DE          * idle animation counter; GPL workspace starts >83E0
 
+* Menu music owns most of scratchpad while it is active. These three words
+* sit beyond its stream table and the console KSCAN cells.
+MNJOY  EQU  >83DA
+MNDIFF EQU  >83DC
+MNPLAY EQU  >83DE
+
 VDPWD  EQU  >8C00
 VDPWA  EQU  >8C02
 VDPST  EQU  >8802
@@ -98,6 +105,19 @@ WHITEC EQU  >F100
 CYANC  EQU  >7100
 REDC   EQU  >9100
 YELLOC EQU  >B100
+DKREDC EQU  >6100
+DKYELC EQU  >A100
+SELCOL EQU  >B600          * yellow foreground on dark-red background
+BOXCOL EQU  >1E00          * black foreground on TI gray background
+SHDCOL EQU  >E100          * gray checkerboard foreground on black
+TOPFACE EQU >1B00          * black on yellow window face
+TOPTEXT EQU >6B00          * dark red on yellow
+TOPHIL  EQU >1600          * black on dark red
+STFACE  EQU >1900          * black on red window face
+STTEXT  EQU >B900          * yellow on red
+STHIL   EQU >1B00          * black on yellow
+TOPSHD  EQU >A100          * dark-yellow checkerboard on black
+STSHD   EQU >6100          * dark-red checkerboard on black
 GREENC EQU  >3100
 MAGENC EQU  >D100
 
@@ -134,12 +154,15 @@ PROGS  DATA 0
        TEXT 'PEG BOARDS'
        EVEN
 
-* Keep MENUENT at >6020.  The attract bank's scratchpad exit gateway enters
-* bank 0 here after it has stopped and muted the title song.
+* Keep MENUENT at >6020. The banked controllers use the three fixed entries
+* below when returning to resident code.
 START  B    @BOOT
 MENUENT
-       CLR  @JOYOLD
+       CLR  @MNJOY
        B    @DIFFMN
+PLYENT B    @PLYRMN         * fixed >6028 entry from menu bank
+BRFENT B    @BRIEF          * fixed >602C entry from menu bank
+ATTENT B    @ATTRACT        * fixed >6030 entry from menu bank
 
 BOOT   LIMI 0
        LWPI WRKSP
@@ -192,127 +215,103 @@ ATCPLP MOV  *R0+,*R1+
 
 DIFFMN BL   @SCROFF
        BL   @CLEAR
+       CLR  @MNDIFF
        LI   R0,3
        LI   R1,DTTLE
        LI   R2,17
-       LI   R3,WHITEC
+       LI   R3,YELLOC
        BL   @CENTXT
-       LI   R0,>0850
+       LI   R0,>0338
+       LI   R2,17
+       BL   @TITLECL
+       LI   R0,8
        LI   R1,DBEG
-       LI   R2,12
-       LI   R3,GRAYC
-       BL   @PUTTXT
-       LI   R0,>0B50
-       LI   R1,DNOV
-       LI   R2,10
-       LI   R3,GRAYC
-       BL   @PUTTXT
-       LI   R0,>0E50
-       LI   R1,DEXP
-       LI   R2,10
-       LI   R3,GRAYC
-       BL   @PUTTXT
-       LI   R0,20
-       LI   R1,DHELP
-       LI   R2,20
+       LI   R2,9
        LI   R3,GRAYC
        BL   @CENTXT
-       CLR  @DIFFIC
+       LI   R0,11
+       LI   R1,DNOV
+       LI   R2,7
+       LI   R3,GRAYC
+       BL   @CENTXT
+       LI   R0,14
+       LI   R1,DEXP
+       LI   R2,7
+       LI   R3,GRAYC
+       BL   @CENTXT
+       LI   R0,17
+       LI   R1,MQUIT
+       LI   R2,5
+       LI   R3,GRAYC
+       BL   @CENTXT
+       LI   R0,22
+       LI   R1,DHELP
+       LI   R2,22
+       LI   R3,GRAYC
+       BL   @CENTXT
+       LI   R0,>0750
+       LI   R1,BOXCOL
+       LI   R2,11
+       LI   R3,12
+       LI   R6,SHDCOL
+       BL   @DRAWWN
        BL   @DIFCUR
        BL   @SCRON
-DIFLOP BL   @VSYNC
-       BL   @INPUT
-       JEQ  DIFLOP
-       CI   R0,>31
-       JEQ  DIFONE
-       CI   R0,>32
-       JEQ  DIFTWO
-       CI   R0,>33
-       JEQ  DIFTHR
-       CI   R0,KUP
-       JEQ  DIFUP
-       CI   R0,KDOWN
-       JEQ  DIFDWN
-       CI   R0,KENTER
-       JEQ  DIFDON
-       JMP  DIFLOP
-DIFONE CLR  @DIFFIC
-       JMP  DIFDON
-DIFTWO LI   R0,1
-       MOV  R0,@DIFFIC
-       JMP  DIFDON
-DIFTHR LI   R0,2
-       MOV  R0,@DIFFIC
-       JMP  DIFDON
-DIFUP  DEC  @DIFFIC
-       JLT  DIFUPW
-       JMP  DIFCURS
-DIFUPW
-       LI   R0,2
-       MOV  R0,@DIFFIC
-       JMP  DIFCURS
-DIFDWN INC  @DIFFIC
-       MOV  @DIFFIC,R0
-       CI   R0,3
-       JL   DIFCURS
-       CLR  @DIFFIC
-DIFCURS
-       BL   @DIFCUR
-       JMP  DIFLOP
-DIFDON B    @PLYRMN
+       LI   R0,SPMDIF
+       LI   R1,SPCODE
+       LI   R2,SPMDIE
+DIFBNK MOV  *R0+,*R1+
+       C    R0,R2
+       JL   DIFBNK
+       B    @SPCODE
 
 PLYRMN BL   @SCROFF
        BL   @CLEAR
        LI   R0,4
        LI   R1,PTTLE
        LI   R2,14
-       LI   R3,WHITEC
+       LI   R3,YELLOC
        BL   @CENTXT
-       LI   R0,>0950
-       LI   R1,PONE
+       LI   R0,>0448
        LI   R2,14
+       BL   @TITLECL
+       LI   R0,9
+       LI   R1,PONE
+       LI   R2,12
        LI   R3,GRAYC
-       BL   @PUTTXT
-       LI   R0,>0D50
+       BL   @CENTXT
+       LI   R0,13
        LI   R1,PTWO
-       LI   R2,15
+       LI   R2,13
        LI   R3,GRAYC
-       BL   @PUTTXT
-       LI   R0,20
+       BL   @CENTXT
+       LI   R0,17
+       LI   R1,MQUIT
+       LI   R2,5
+       LI   R3,GRAYC
+       BL   @CENTXT
+       LI   R0,22
        LI   R1,PHELP
        LI   R2,20
        LI   R3,GRAYC
        BL   @CENTXT
+       LI   R0,>0840
+       LI   R1,BOXCOL
+       LI   R2,15
+       LI   R3,11
+       LI   R6,SHDCOL
+       BL   @DRAWWN
        LI   R0,1
-       MOV  R0,@PLAYRS
+       MOV  R0,@MNPLAY
        BL   @PLRCUR
        BL   @SCRON
-PLYLOP BL   @VSYNC
-       BL   @INPUT
-       JEQ  PLYLOP
-       CI   R0,>31
-       JEQ  PLYONE
-       CI   R0,>32
-       JEQ  PLYTWO
-       CI   R0,KUP
-       JEQ  PLYTGL
-       CI   R0,KDOWN
-       JEQ  PLYTGL
-       CI   R0,KENTER
-       JEQ  PLYDON
-       JMP  PLYLOP
-PLYONE LI   R0,1
-       MOV  R0,@PLAYRS
-       JMP  PLYDON
-PLYTWO LI   R0,2
-       MOV  R0,@PLAYRS
-       JMP  PLYDON
-PLYTGL LI   R0,3
-       S    @PLAYRS,R0
-       MOV  R0,@PLAYRS
-       BL   @PLRCUR
-       JMP  PLYLOP
-PLYDON B    @BRIEF
+       LI   R0,SPMPLY
+       LI   R1,SPCODE
+       LI   R2,SPMPLE
+PLYBNK MOV  *R0+,*R1+
+       C    R0,R2
+       JL   PLYBNK
+       B    @SPCODE
 
 BRIEF BL   @SCROFF
        BL   @CLEAR
@@ -349,46 +348,64 @@ BRDRA MOV  R1,@TXTP2
        MOV  R6,@TXTP4
        MOV  R7,@BOARDI
        MOV  R4,@STARTX
-       LI   R0,3
-       MOV  R8,R1
-       LI   R2,13
+       MOV  R8,R10             * PUTTXT uses R8; preserve the title pointer
+       LI   R0,>0338
+       MOV  R10,R1
+       LI   R2,9
        LI   R3,WHITEC
-       BL   @CENTXT
-       LI   R0,6
+       BL   @PUTTXT
+       LI   R0,>0390
+       MOV  R10,R1
+       AI   R1,10
+       LI   R2,3
+       LI   R3,WHITEC
+       BL   @PUTTXT
+       LI   R0,>0630
        MOV  @TXTP2,R1
        MOV  @STARTX,R2
        LI   R3,CYANC
-       BL   @CENTXT
-       LI   R0,9
+       BL   @PUTTXT
+       LI   R0,12
        MOV  @TXTP3,R1
        LI   R2,9
        LI   R3,GRAYC
        BL   @CENTXT
-       LI   R0,11
+       LI   R0,14
        MOV  @TXTP4,R1
        LI   R2,9
        LI   R3,GRAYC
        BL   @CENTXT
-       LI   R0,13
+       LI   R0,16
        MOV  @BOARDI,R1
        LI   R2,15
        LI   R3,WHITEC
        BL   @CENTXT
-       LI   R0,20
+       LI   R0,22
        LI   R1,BHELP
        LI   R2,22
        LI   R3,GRAYC
        BL   @CENTXT
+       LI   R0,>0128
+       LI   R1,TOPFACE
+       LI   R2,22
+       LI   R3,7
+       LI   R6,TOPSHD
+       BL   @DRAWWN
+       LI   R0,>0B38
+       LI   R1,STFACE
+       LI   R2,17
+       LI   R3,7
+       LI   R6,STSHD
+       BL   @DRAWWN
+       BL   @BRFCOL
        BL   @SCRON
-       LI   R6,FIVE
 BRWAIT BL   @VSYNC
        BL   @INPUT
        CI   R0,KSPACE
        JEQ  BOARD
        CI   R0,KENTER
        JEQ  BOARD
-       DEC  R6
-       JNE  BRWAIT
+       JMP  BRWAIT
 
 BOARD BL   @SCROFF
        BL   @CLEAR
@@ -496,7 +513,7 @@ GMOVER MOV  R1,@TXTP2
 GMNOCNT
        LI   R0,14
        LI   R1,GRSLT
-       LI   R2,28
+       LI   R2,25
        LI   R3,GRAYC
        BL   @CENTXT
        CLR  @GAMEMD
@@ -561,65 +578,185 @@ RSLDRW BL   @RSLTCUR
        JMP  GMRES
 GMQUIT B    @ATTRACT
 
-* Draw the menu selectors.  The option text stays readable in gray while
-* the cyan arrow provides a non-color-only selection marker.
+* Draw full-width setup selectors. Each bar is the widest option plus one
+* character cell of padding on both sides.
 DIFCUR MOV  R11,R9
-       LI   R0,>0840
-       LI   R1,CUROFF
-       LI   R2,1
-       LI   R3,GRAYC
-       BL   @PUTTXT
-       LI   R0,>0B40
-       LI   R1,CUROFF
-       LI   R2,1
-       LI   R3,GRAYC
-       BL   @PUTTXT
-       LI   R0,>0E40
-       LI   R1,CUROFF
-       LI   R2,1
-       LI   R3,GRAYC
-       BL   @PUTTXT
-       MOV  @DIFFIC,R0
+       LI   R0,>2850
+       LI   R2,11*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       LI   R0,>2B50
+       LI   R2,11*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       LI   R0,>2E50
+       LI   R2,11*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       LI   R0,>3150
+       LI   R2,11*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       MOV  @MNDIFF,R0
        SLA  R0,1
        MOV  R0,R1
        MOV  @DICPOS(R1),R0
-       LI   R1,CURON
-       LI   R2,1
-       LI   R3,CYANC
-       BL   @PUTTXT
+       LI   R2,11*8
+       LI   R3,SELCOL
+       BL   @BARCOL
        B    *R9
 
 PLRCUR MOV  R11,R9
-       LI   R0,>0940
-       LI   R1,CUROFF
-       LI   R2,1
-       LI   R3,GRAYC
-       BL   @PUTTXT
-       LI   R0,>0D40
-       LI   R1,CUROFF
-       LI   R2,1
-       LI   R3,GRAYC
-       BL   @PUTTXT
-       MOV  @PLAYRS,R0
+       LI   R0,>2940
+       LI   R2,15*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       LI   R0,>2D40
+       LI   R2,15*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       LI   R0,>3140
+       LI   R2,15*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       MOV  @MNPLAY,R0
        DEC  R0
        SLA  R0,1
        MOV  R0,R1
        MOV  @PLRPOS(R1),R0
-       LI   R1,CURON
-       LI   R2,1
-       LI   R3,CYANC
-       BL   @PUTTXT
+       LI   R2,15*8
+       LI   R3,SELCOL
+       BL   @BARCOL
        B    *R9
 
-* Horizontal result selector.  Bracketed shortcut letters stay in the gray
-* option text while the cyan arrow moves among Retry, Next, and Quit.
+* Recolor R2 sequential color-table bytes at R0 with R3.
+BARCOL MOV  R11,R8
+       BL   @VWAD
+       MOV  R3,R1
+       BL   @VFILL
+       B    *R8
+
+* Draw one popup window. R0 is its top-left pattern address, R1 is its face
+* color, R2/R3 are width/height, and R6 is its checkerboard shadow color.
+DRAWWN MOV  R11,R9
+       MOV  R0,R10
+       MOV  R1,R14
+       MOV  R2,R5
+       MOV  R3,R12
+       MOV  R6,R15
+       MOV  R10,R4
+       MOV  R12,R7
+DWNFACE
+       MOV  R4,R0
+       AI   R0,COLTB
+       MOV  R5,R2
+       SLA  R2,3
+       MOV  R14,R3
+       BL   @BARCOL
+       AI   R4,>0100
+       DEC  R7
+       JNE  DWNFACE
+       MOV  R10,R8
+       AI   R8,>00F8
+       MOV  R12,R7
+       DEC  R7
+DWNLEFT
+       MOV  R8,R0
+       LI   R1,SHDPAT
+       MOV  R15,R3
+       BL   @PUTTIL
+       AI   R8,>0100
+       DEC  R7
+       JNE  DWNLEFT
+       MOV  R5,R7
+DWNBTM MOV  R8,R0
+       LI   R1,SHDPAT
+       MOV  R15,R3
+       BL   @PUTTIL
+       AI   R8,8
+       DEC  R7
+       JNE  DWNBTM
+       B    *R9
+
+* Briefing-window colors. Labels use each window's foreground/background;
+* values reverse those colors to create compact highlighted fields.
+BRFCOL MOV  R11,R9
+       LI   R0,>2338
+       LI   R2,9*8
+       LI   R3,TOPTEXT
+       BL   @BARCOL
+       LI   R0,>2390
+       LI   R2,3*8
+       LI   R3,TOPHIL
+       BL   @BARCOL
+       LI   R0,>2630
+       LI   R2,10*8
+       LI   R3,TOPTEXT
+       BL   @BARCOL
+       MOV  @DIFFIC,R0
+       JEQ  BFCBEG
+       LI   R0,>2690
+       LI   R2,6*8
+       LI   R3,TOPHIL
+       BL   @BARCOL
+       JMP  BFCSTA
+BFCBEG
+       LI   R0,>2690
+       LI   R2,8*8
+       LI   R3,TOPHIL
+       BL   @BARCOL
+BFCSTA
+       LI   R0,>2C58
+       LI   R2,9*8
+       LI   R3,STTEXT
+       BL   @BARCOL
+       LI   R0,>2C90
+       LI   R2,2*8
+       LI   R3,STHIL
+       BL   @BARCOL
+       LI   R0,>2E60
+       LI   R2,4*8
+       LI   R3,STTEXT
+       BL   @BARCOL
+       LI   R0,>2E90
+       LI   R2,2*8
+       LI   R3,STHIL
+       BL   @BARCOL
+       LI   R0,>3040
+       LI   R2,15*8
+       LI   R3,STTEXT
+       BL   @BARCOL
+       LI   R0,>3090
+       LI   R2,5*8
+       LI   R3,STHIL
+       BL   @BARCOL
+       B    *R9
+
+* Apply the game's four-color cycle to a title already drawn at pattern R0.
+* Both setup titles begin with "SELECT " and have a seven-letter final word,
+* so they share the same per-letter sequence while the blank does not advance.
+TITLECL
+       MOV  R11,R7
+       AI   R0,COLTB
+       BL   @VWAD
+       MOV  R2,R5
+       LI   R6,TITCOL
+TCLLOP MOV  *R6+,R1
+       LI   R2,8
+       BL   @VFILL
+       DEC  R5
+       JNE  TCLLOP
+       B    *R7
+
+* Horizontal result selector. Shortcut letters stay in the gray O)ption text
+* while the cyan arrow moves among Retry, Next, and Quit.
 RSLTCUR MOV R11,R9
-       LI   R0,>0E10
+       LI   R0,>0E20
        LI   R1,CUROFF
        LI   R2,1
        LI   R3,GRAYC
        BL   @PUTTXT
-       LI   R0,>0E68
+       LI   R0,>0E70
        LI   R1,CUROFF
        LI   R2,1
        LI   R3,GRAYC
@@ -1622,10 +1759,16 @@ VSYSET MOVB @VDPST,R0
        JMP  VSYSET
 VSYDON B    *R11
 
-* Copied to scratchpad before bank 4 replaces the resident code bank.
+* Copied to scratchpad before a bank replaces the resident code bank.
 SPGO   CLR  @>6008
        B    @>6000
 SPGOE
+SPMDIF CLR  @>600C          * bank 6, difficulty entry at >6000
+       B    @>6000
+SPMDIE
+SPMPLY CLR  @>600C          * bank 6, player entry at >6004
+       B    @>6004
+SPMPLE
 
 * All callers supply a multiple of eight; unrolling keeps animated chunks
 * comfortably inside the vertical blank interval.
@@ -1667,9 +1810,12 @@ G2REGS DATA >0002
        DATA >0701
        DATA 0
 
-DICPOS DATA >0840,>0B40,>0E40
-PLRPOS DATA >0940,>0D40
-RSLPOS DATA >0E10,>0E68,>0EB0
+DICPOS DATA >2850,>2B50,>2E50,>3150
+PLRPOS DATA >2940,>2D40,>3140
+RSLPOS DATA >0E20,>0E70,>0EB0
+* SELECT plus a seven-letter word; the blank does not advance the cycle.
+TITCOL DATA YELLOC,REDC,DKREDC,DKYELC,YELLOC,REDC,DKREDC
+       DATA DKREDC,DKYELC,YELLOC,REDC,DKREDC,DKYELC,YELLOC,REDC,DKREDC,DKYELC
 ROWTAB DATA >0000,>0100,>0200,>0300,>0400,>0500,>0600,>0700
        DATA >0800,>0900,>0A00,>0B00,>0C00,>0D00,>0E00,>0F00
        DATA >1000,>1100,>1200,>1300,>1400,>1500,>1600,>1700

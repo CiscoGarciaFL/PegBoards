@@ -24,13 +24,14 @@ DIFFICULTIES = {"beginner": 0, "novice": 1, "expert": 2}
 
 TEXT = {
     "DTTLE": "SELECT DIFFICULTY",
-    "DBEG": "[1] BEGINNER",
-    "DNOV": "[2] NOVICE",
-    "DEXP": "[3] EXPERT",
-    "DHELP": "ARROWS / FIRE OR 1-3",
+    "DBEG": "B)EGINNER",
+    "DNOV": "N)OVICE",
+    "DEXP": "E)XPERT",
+    "DHELP": "ARROWS / FIRE OR B/N/E",
     "PTTLE": "SELECT PLAYERS",
-    "PONE": "[1] ONE PLAYER",
-    "PTWO": "[2] TWO PLAYERS",
+    "PONE": "1)ONE PLAYER",
+    "PTWO": "2)TWO PLAYERS",
+    "MQUIT": "Q)UIT",
     "PHELP": "ARROWS / FIRE OR 1-2",
     "BBTIT": "PEG BOARD B01",
     "BNTIT": "PEG BOARD N01",
@@ -41,9 +42,9 @@ TEXT = {
     "BBHOL": "HOLES  12",
     "BNHOL": "HOLES  36",
     "BEHOL": "HOLES  21",
-    "BBPEG": "PEGS   11",
-    "BNPEG": "PEGS   17",
-    "BEPEG": "PEGS   20",
+    "BBPEG": " PEGS  11",
+    "BNPEG": " PEGS  17",
+    "BEPEG": " PEGS  20",
     "BBPAR": "PAR TIME  01:30",
     "BNPAR": "PAR TIME  04:00",
     "BEPAR": "PAR TIME  08:00",
@@ -66,7 +67,7 @@ TEXT = {
     "GSOLVE": "BOARD SOLVED!",
     "GSTUCK": "NO LEGAL MOVES",
     "PLEFT": "PEGS LEFT",
-    "GRSLT": "  [R]ETRY    [N]EXT   [Q]UIT",
+    "GRSLT": "  R)ETRY    N)EXT   Q)UIT",
     "CURON": ">",
     "CUROFF": " ",
 }
@@ -201,7 +202,7 @@ def main() -> None:
         text[f"{metadata_tag}TIT"] = f"PEG BOARD {board_id}"
         text[f"{metadata_tag}DIF"] = f"DIFFICULTY  {difficulty}"
         text[f"{metadata_tag}HOL"] = f"HOLES  {holes:02d}"
-        text[f"{metadata_tag}PEG"] = f"PEGS   {pegs:02d}"
+        text[f"{metadata_tag}PEG"] = f" PEGS  {pegs:02d}"
         text[f"{metadata_tag}PAR"] = f"PAR TIME  {minutes:02d}:{seconds:02d}"
         text[f"H1{hud_tag}1"] = f"BOARD {board_id}   TIME 00:00"
         text[f"H1{hud_tag}2"] = f"PEGS {pegs:02d}/{pegs:02d}  SCORE {maximum_score:06d}"
@@ -238,6 +239,7 @@ def main() -> None:
     lines.extend(byte_lines("PEGPAT", bytes((0x00, 0x3C, 0x7E, 0xFF, 0xFF, 0x7E, 0x3C, 0x00))))
     lines.extend(byte_lines("HOLPAT", bytes((0x00, 0x3C, 0x42, 0x81, 0x81, 0x42, 0x3C, 0x00))))
     lines.extend(byte_lines("BLKPAT", bytes(8)))
+    lines.extend(byte_lines("SHDPAT", bytes((0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55))))
     arrow_patterns = (
         (0xF0, 0xC0, 0xA0, 0x90, 0x08, 0x04, 0x02, 0x01),  # northwest
         (0x00, 0x08, 0x1C, 0x3E, 0x08, 0x08, 0x08, 0x08),  # north

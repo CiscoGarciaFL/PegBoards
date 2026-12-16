@@ -1,0 +1,578 @@
+* Peg Boards - bank 6 setup-menu controller and VGMComp2 menu music
+*
+* Bank 0 draws each complete setup screen. This bank owns the frame loop,
+* input, selection-bar color changes, and menu_song.sbf playback. The song
+* state survives the brief bank-0 visit used to draw the Players screen.
+
+       BANK 0,>6000
+
+WRKSP  EQU  >8300
+R1LSB  EQU  >8303
+SPCODE EQU  >8320
+GPLWS  EQU  >83E0
+KSTKP  EQU  >7E00
+SUBSTK EQU  >8373
+KEYVAL EQU  >8375
+STATUS EQU  >837C
+
+* These are above the VGMComp2 stream table and outside the KSCAN cells.
+SFXPOS EQU  >83CC
+SFXLEN EQU  >83CE
+SFXRET EQU  >83D0
+MNJOY  EQU  >83DA
+MNDIFF EQU  >83DC
+MNPLAY EQU  >83DE
+
+DIFFIC EQU  >8386
+PLAYRS EQU  >8388
+JOYOLD EQU  >838C
+
+VDPWD  EQU  >8C00
+VDPWA  EQU  >8C02
+VDPST  EQU  >8802
+SNDWD  EQU  >8400
+KSCAN  EQU  >000E
+
+KUP    EQU  >0B
+KDOWN  EQU  >0A
+KENTER EQU  >0D
+KB     EQU  >42
+KE     EQU  >45
+KN     EQU  >4E
+KQ     EQU  >51
+
+GRAYC  EQU  >E100
+SELCOL EQU  >B600          * yellow foreground on dark-red background
+BOXCOL EQU  >1E00          * black foreground on TI gray background
+HIDECOL EQU >EE00          * gray foreground/background hides a label
+FLASHC EQU  >F600          * white foreground on dark-red background
+
+* Fixed bank entries used by the resident scratchpad gateways.
+MENDIF B    @DIFINIT        * >6000
+MENPLY B    @PLYLOP         * >6004
+
+DIFINIT
+       LIMI 0
+       LWPI WRKSP
+       CLR  @MNJOY
+       LI   R1,MENUSONG
+       CLR  R2
+       BL   @StartSong
+
+DIFLOP BL   @MFRAME
+       JEQ  DIFLOP
+       CI   R0,KB
+       JEQ  DIFONE
+       CI   R0,>62
+       JEQ  DIFONE
+       CI   R0,KN
+       JEQ  DIFTWO
+       CI   R0,>6E
+       JEQ  DIFTWO
+       CI   R0,KE
+       JEQ  DIFTHR
+       CI   R0,>65
+       JEQ  DIFTHR
+       CI   R0,KQ
+       JEQ  DIFQUIT
+       CI   R0,>71
+       JEQ  DIFQUIT
+       CI   R0,KUP
+       JEQ  DIFUP
+       CI   R0,KDOWN
+       JEQ  DIFDWN
+       CI   R0,KENTER
+       JEQ  DIFDON
+       JMP  DIFLOP
+DIFQUIT
+       LI   R0,3
+       MOV  R0,@MNDIFF
+       JMP  DIFDON
+DIFONE CLR  @MNDIFF
+       JMP  DIFDON
+DIFTWO LI   R0,1
+       MOV  R0,@MNDIFF
+       JMP  DIFDON
+DIFTHR LI   R0,2
+       MOV  R0,@MNDIFF
+       JMP  DIFDON
+DIFUP  DEC  @MNDIFF
+       JLT  DIFUPW
+       JMP  DIFCURS
+DIFUPW LI   R0,3
+       MOV  R0,@MNDIFF
+       JMP  DIFCURS
+DIFDWN INC  @MNDIFF
+       MOV  @MNDIFF,R0
+       CI   R0,4
+       JL   DIFCURS
+       CLR  @MNDIFF
+DIFCURS
+       BL   @MOVEST
+       BL   @MOVESFX
+       BL   @DIFCUR
+       JMP  DIFLOP
+
+* The Players screen is drawn by bank 0 while music state remains intact.
+DIFDON BL   @SELSTRT
+       BL   @DIFCONF
+       MOV  @MNDIFF,R0
+       CI   R0,3
+       JNE  DIFPLAY
+       B    @MENQUIT
+DIFPLAY
+       LI   R0,TOPLY
+       LI   R1,SPCODE
+       LI   R2,TOPLYE
+DTOCPY MOV  *R0+,*R1+
+       C    R0,R2
+       JL   DTOCPY
+       B    @SPCODE
+
+PLYLOP BL   @MFRAME
+       JEQ  PLYLOP
+       CI   R0,>31
+       JEQ  PLYONE
+       CI   R0,>32
+       JEQ  PLYTWO
+       CI   R0,KQ
+       JEQ  PLYQUIT
+       CI   R0,>71
+       JEQ  PLYQUIT
+       CI   R0,KUP
+       JEQ  PLYUP
+       CI   R0,KDOWN
+       JEQ  PLYDWN
+       CI   R0,KENTER
+       JEQ  PLYDON
+       JMP  PLYLOP
+PLYQUIT
+       LI   R0,3
+       MOV  R0,@MNPLAY
+       JMP  PLYDON
+PLYONE LI   R0,1
+       MOV  R0,@MNPLAY
+       JMP  PLYDON
+PLYTWO LI   R0,2
+       MOV  R0,@MNPLAY
+       JMP  PLYDON
+PLYUP  DEC  @MNPLAY
+       JNE  PLYCURS
+       LI   R0,3
+       MOV  R0,@MNPLAY
+       JMP  PLYCURS
+PLYDWN INC  @MNPLAY
+       MOV  @MNPLAY,R0
+       CI   R0,4
+       JL   PLYCURS
+       LI   R0,1
+       MOV  R0,@MNPLAY
+PLYCURS
+       BL   @MOVEST
+       BL   @MOVESFX
+       BL   @PLRCUR
+       JMP  PLYLOP
+
+* Commit the setup choices only after music is stopped; its stream table
+* overlaps the normal gameplay scratchpad variables.
+PLYDON BL   @SELSTRT
+       BL   @PLYCONF
+       MOV  @MNPLAY,R0
+       CI   R0,3
+       JNE  PLYGAME
+       B    @MENQUIT
+PLYGAME
+* Consume the final input state after the long confirmation hold. Capture the
+* raw joystick level so held controls do not become new edges in bank 0.
+       BL   @KEY
+       BL   @JOYRD
+       MOV  R0,@MNJOY
+       BL   @StopSong
+       BL   @MUTE
+* Preserve the final joystick level so a held menu action is not seen as a
+* new gameplay edge after VGMComp2 releases its overlapping scratch area.
+       MOV  @MNJOY,@JOYOLD
+       MOV  @MNDIFF,@DIFFIC
+       MOV  @MNPLAY,@PLAYRS
+       LI   R0,TOBRIF
+       LI   R1,SPCODE
+       LI   R2,TOBRIE
+PTOCPY MOV  *R0+,*R1+
+       C    R0,R2
+       JL   PTOCPY
+       B    @SPCODE
+
+MENQUIT
+       BL   @StopSong
+       BL   @MUTE
+       LI   R0,TOATTR
+       LI   R1,SPCODE
+       LI   R2,TOATTE
+QTOCPY MOV  *R0+,*R1+
+       C    R0,R2
+       JL   QTOCPY
+       B    @SPCODE
+
+* Tick music once per VBlank, restart it when it ends, then return one new
+* keyboard or joystick action in R0 (zero means no action).
+MFRAME MOV  R11,R9
+       BL   @VSYNC
+       LWPI GPLWS
+       BL   @SongLoop
+       LWPI WRKSP
+       MOVB @songActive,R0
+       ANDI R0,>0100
+       JNE  MFINPT
+       LI   R1,MENUSONG
+       CLR  R2
+       BL   @StartSong
+MFINPT BL   @INPUT
+       MOV  R0,R0
+       B    *R9
+
+* Music-only frame used by blocking sound effects. The decoder and song
+* restart continue normally, but menu input is deliberately paused.
+SFXTCK MOV  R11,R9
+       BL   @VSYNC
+       LWPI GPLWS
+       BL   @SongLoop
+       LWPI WRKSP
+       MOVB @songActive,R0
+       ANDI R0,>0100
+       JNE  SFXTDN
+       LI   R1,MENUSONG
+       CLR  R2
+       BL   @StartSong
+SFXTDN B    *R9
+
+* Full-width common bars: 11 cells for Difficulty and 15 for Players.
+DIFCUR MOV  R11,R9
+       LI   R0,>2850
+       LI   R2,11*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       LI   R0,>2B50
+       LI   R2,11*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       LI   R0,>2E50
+       LI   R2,11*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       LI   R0,>3150
+       LI   R2,11*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       MOV  @MNDIFF,R0
+       SLA  R0,1
+       MOV  R0,R1
+       MOV  @DICPOS(R1),R0
+       LI   R2,11*8
+       LI   R3,SELCOL
+       BL   @BARCOL
+       B    *R9
+
+PLRCUR MOV  R11,R9
+       LI   R0,>2940
+       LI   R2,15*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       LI   R0,>2D40
+       LI   R2,15*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       LI   R0,>3140
+       LI   R2,15*8
+       LI   R3,BOXCOL
+       BL   @BARCOL
+       MOV  @MNPLAY,R0
+       DEC  R0
+       SLA  R0,1
+       MOV  R0,R1
+       MOV  @PLRPOS(R1),R0
+       LI   R2,15*8
+       LI   R3,SELCOL
+       BL   @BARCOL
+       B    *R9
+
+* Hide every non-selected label into the gray popup, then run the shared
+* confirmation flash and tone on the active row.
+DIFCONF
+       MOV  R11,@SFXRET
+       LI   R0,>2850
+       LI   R2,11*8
+       LI   R3,HIDECOL
+       BL   @BARCOL
+       LI   R0,>2B50
+       LI   R2,11*8
+       LI   R3,HIDECOL
+       BL   @BARCOL
+       LI   R0,>2E50
+       LI   R2,11*8
+       LI   R3,HIDECOL
+       BL   @BARCOL
+       LI   R0,>3150
+       LI   R2,11*8
+       LI   R3,HIDECOL
+       BL   @BARCOL
+       MOV  @MNDIFF,R0
+       SLA  R0,1
+       MOV  R0,R1
+       MOV  @DICPOS(R1),R0
+       LI   R2,11*8
+       BL   @SELSFX
+       MOV  @SFXRET,R11
+       B    *R11
+
+PLYCONF
+       MOV  R11,@SFXRET
+       LI   R0,>2940
+       LI   R2,15*8
+       LI   R3,HIDECOL
+       BL   @BARCOL
+       LI   R0,>2D40
+       LI   R2,15*8
+       LI   R3,HIDECOL
+       BL   @BARCOL
+       LI   R0,>3140
+       LI   R2,15*8
+       LI   R3,HIDECOL
+       BL   @BARCOL
+       MOV  @MNPLAY,R0
+       DEC  R0
+       SLA  R0,1
+       MOV  R0,R1
+       MOV  @PLRPOS(R1),R0
+       LI   R2,15*8
+       BL   @SELSFX
+       MOV  @SFXRET,R11
+       B    *R11
+
+* Immediate attacks run before any menu VRAM work. Their continuation routines
+* then service music/effect frames after the visual selection has moved.
+MOVEST MOV  R11,R10
+       LI   R1,>E400
+       MOVB R1,@SNDWD
+       LI   R1,>F300
+       MOVB R1,@SNDWD
+       B    *R10
+
+MOVESFX
+       MOV  R11,R10
+       LI   R7,4
+MVSLOP BL   @SFXTCK
+       LI   R1,>E400
+       MOVB R1,@SNDWD
+       LI   R1,>F300
+       CI   R7,4
+       JEQ  MVSVOL
+       LI   R1,>F600
+       CI   R7,3
+       JEQ  MVSVOL
+       LI   R1,>FA00
+       CI   R7,2
+       JEQ  MVSVOL
+       LI   R1,>FD00
+MVSVOL MOVB R1,@SNDWD
+       DEC  R7
+       JNE  MVSLOP
+       MOVB @songNote+6,@SNDWD
+       MOVB @songVol+3,@SNDWD
+       B    *R10
+
+SELSTRT
+       MOV  R11,R10
+       LI   R1,>C018
+       MOVB R1,@SNDWD
+       MOVB @R1LSB,@SNDWD
+       LI   R1,>D100
+       MOVB R1,@SNDWD
+       B    *R10
+
+* Full sixty-two-frame confirmation cue: three strong rising tones followed by
+* a short decay. Other labels stay hidden; the selected row flashes for the
+* first thirty frames, then holds steady for the final thirty-two frames.
+SELSFX MOV  R11,R10
+       MOV  R0,@SFXPOS
+       MOV  R2,@SFXLEN
+       LI   R7,62
+SELSLOP
+       BL   @SFXTCK
+       LI   R1,>C018
+       CI   R7,45
+       JHE  SELTONE
+       LI   R1,>C012
+       CI   R7,27
+       JHE  SELTONE
+       LI   R1,>C00C
+SELTONE
+       MOVB R1,@SNDWD
+       MOVB @R1LSB,@SNDWD
+       LI   R1,>D100
+       CI   R7,9
+       JH   SELVOL
+       LI   R1,>D300
+       CI   R7,7
+       JH   SELVOL
+       LI   R1,>D600
+       CI   R7,5
+       JH   SELVOL
+       LI   R1,>D900
+       CI   R7,3
+       JH   SELVOL
+       LI   R1,>DC00
+SELVOL MOVB R1,@SNDWD
+       CI   R7,32
+       JLE  SELRED
+       MOV  R7,R0
+       ANDI R0,7
+       CI   R0,4
+       JL   SELRED
+       LI   R3,FLASHC
+       JMP  SELDRAW
+SELRED LI   R3,SELCOL
+SELDRAW
+       MOV  @SFXPOS,R0
+       MOV  @SFXLEN,R2
+       BL   @BARCOL
+       DEC  R7
+       JNE  SELSLOP
+       MOV  @songNote+4,R1
+       MOVB R1,@SNDWD
+       MOVB @R1LSB,@SNDWD
+       MOVB @songVol+2,@SNDWD
+       MOV  @SFXPOS,R0
+       MOV  @SFXLEN,R2
+       LI   R3,SELCOL
+       BL   @BARCOL
+       B    *R10
+
+BARCOL MOV  R11,R8
+       BL   @VWAD
+       MOV  R3,R1
+       BL   @VFILL
+       B    *R8
+
+* Return R0 = a new KSCAN mode-5 key or joystick-1 edge, zero for none.
+INPUT  MOV  R11,R10
+       BL   @KEY
+       JEQ  INJOY
+       MOVB @KEYVAL,R0
+       SRL  R0,8
+       JMP  INRET
+INJOY  BL   @JOYRD
+       MOV  R0,R1
+       SZC  @MNJOY,R1
+       MOV  R0,@MNJOY
+       MOV  R1,R1
+       JEQ  INNONE
+       LI   R2,JOYMAP
+INMAP  MOVB *R2+,R3
+       JEQ  INNONE
+       MOVB *R2+,R0
+       CZC  R3,R1
+       JEQ  INMAP
+       SRL  R0,8
+       JMP  INRET
+INNONE CLR  R0
+INRET  MOV  R0,R0
+       B    *R10
+
+JOYRD  CLR  R12
+       SBZ  0
+       LI   R12,>002A
+       SBO  0
+       LI   R12,>0024
+       LI   R0,>0600
+       LDCR R0,3
+       LI   R12,>0006
+       SETO R0
+       STCR R0,8
+       INV  R0
+       ANDI R0,>1F00
+       B    *R11
+
+KEY    MOV  R11,R8
+       LI   R0,>5000
+       MOVB R0,@SUBSTK
+       LWPI GPLWS
+       LI   R13,>9800
+       LI   R14,>0100
+       LI   R15,>8C02
+       BL   @KSCAN
+       LWPI WRKSP
+       LI   R0,>0002
+       BL   @VWTR
+       LI   R0,>01E0
+       BL   @VWTR
+       MOVB @STATUS,R0
+       ANDI R0,>2000
+       B    *R8
+
+MUTE   LI   R1,>9F00
+       MOVB R1,@SNDWD
+       LI   R1,>BF00
+       MOVB R1,@SNDWD
+       LI   R1,>DF00
+       MOVB R1,@SNDWD
+       LI   R1,>FF00
+       MOVB R1,@SNDWD
+       B    *R11
+
+VSYNC  LI   R0,>0300
+VSYDLY DEC  R0
+       JNE  VSYDLY
+       MOVB @VDPST,R0
+VSYSET MOVB @VDPST,R0
+       JLT  VSYDON
+       JMP  VSYSET
+VSYDON B    *R11
+
+VFILL  MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       MOVB R1,@VDPWD
+       AI   R2,-8
+       JNE  VFILL
+       B    *R11
+
+VWAD   ORI  R0,>4000
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       ANDI R0,>3FFF
+       B    *R11
+
+VWTR   ORI  R0,>8000
+       SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       B    *R11
+
+* These execute from scratchpad while the cartridge window changes banks.
+TOPLY  CLR  @>6000
+       B    @>6028
+TOPLYE
+TOBRIF CLR  @>6000
+       B    @>602C
+TOBRIE
+TOATTR CLR  @>6000
+       B    @>6030
+TOATTE
+
+DICPOS DATA >2850,>2B50,>2E50,>3150
+PLRPOS DATA >2940,>2D40,>3140
+JOYMAP BYTE >10,KUP,>08,KDOWN,>02,>08,>04,>09,>01,KENTER,0
+       EVEN
+
+       COPY "../build/menu_song.a99"
+       EVEN
+       COPY "../vendor/vgmcomp2/tiSNonly.asm"
+
+       END
