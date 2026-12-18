@@ -1,53 +1,132 @@
 {
   "format_version": 1,
+  "grid": {"width": 32, "height": 18},
   "boards": [
     {
       "id": "B01",
       "number": 1,
+      "origin": [14, 7],
+      "description": "CORAL CROSSING",
+      "background_id": "underwater-01-coral-reef",
+      "surface_id": "square",
       "difficulty": "beginner",
       "axes": ["horizontal", "vertical"],
       "par_seconds": 90,
       "base_points": 1000,
       "two_player": true,
-      "rows": [
-        "OOO.",
-        "OOOO",
-        "OOOO"
-      ]
+      "rows": ["OOO.", "OOOO", "OOOO"]
+    },
+    {
+      "id": "B02",
+      "number": 2,
+      "origin": [13, 6],
+      "description": "DEEP SEA DIAGONALS",
+      "background_id": "underwater-02-deep-sea-bioluminescence",
+      "surface_id": "cross",
+      "difficulty": "beginner",
+      "axes": ["diagonal_down", "diagonal_up"],
+      "par_seconds": 150,
+      "base_points": 1500,
+      "two_player": true,
+      "rows": ["O.O...", ".O...O", "O.....", ".....O", "..O.O.", "...O.."]
+    },
+    {
+      "id": "B03",
+      "number": 3,
+      "origin": [13, 6],
+      "description": "KELP FOREST TRIANGLE",
+      "background_id": "underwater-03-kelp-forest",
+      "surface_id": "triangle",
+      "difficulty": "beginner",
+      "axes": ["horizontal", "vertical", "diagonal_down"],
+      "par_seconds": 240,
+      "base_points": 2000,
+      "two_player": true,
+      "rows": ["O     ", ".O    ", "O.O   ", "..OO  ", "..O.. ", "O.OOOO"]
     },
     {
       "id": "N01",
       "number": 1,
+      "origin": [14, 7],
+      "description": "CORAL CROSSING",
+      "background_id": "underwater-01-coral-reef",
+      "surface_id": "square",
+      "difficulty": "novice",
+      "axes": ["horizontal", "vertical"],
+      "par_seconds": 105,
+      "base_points": 1500,
+      "two_player": true,
+      "rows": [".OOO", "OOOO", "OOOO"]
+    },
+    {
+      "id": "N02",
+      "number": 2,
+      "origin": [13, 6],
+      "description": "DEEP SEA DIAGONALS",
+      "background_id": "underwater-02-deep-sea-bioluminescence",
+      "surface_id": "cross",
       "difficulty": "novice",
       "axes": ["diagonal_down", "diagonal_up"],
-      "par_seconds": 240,
-      "base_points": 2000,
+      "par_seconds": 210,
+      "base_points": 2250,
       "two_player": true,
-      "rows": [
-        "O.O.O.",
-        ".O.O.O",
-        "O.O.O.",
-        ".O...O",
-        "O.O.O.",
-        ".O.O.O"
-      ]
+      "rows": ["O.O...", ".O...O", "O.O.O.", ".O.O.O", "O...O.", "...O.."]
+    },
+    {
+      "id": "N03",
+      "number": 3,
+      "origin": [13, 6],
+      "description": "KELP FOREST TRIANGLE",
+      "background_id": "underwater-03-kelp-forest",
+      "surface_id": "triangle",
+      "difficulty": "novice",
+      "axes": ["horizontal", "vertical", "diagonal_down"],
+      "par_seconds": 360,
+      "base_points": 3000,
+      "two_player": true,
+      "rows": ["O     ", ".O    ", "OOO   ", "O.OO  ", ".O..O ", "OOOOOO"]
     },
     {
       "id": "E01",
       "number": 1,
+      "origin": [14, 7],
+      "description": "CORAL CROSSING",
+      "background_id": "underwater-01-coral-reef",
+      "surface_id": "square",
+      "difficulty": "expert",
+      "axes": ["horizontal", "vertical"],
+      "par_seconds": 150,
+      "base_points": 2000,
+      "two_player": true,
+      "rows": ["O.OO", "OOOO", "OOOO"]
+    },
+    {
+      "id": "E02",
+      "number": 2,
+      "origin": [13, 6],
+      "description": "DEEP SEA DIAGONALS",
+      "background_id": "underwater-02-deep-sea-bioluminescence",
+      "surface_id": "cross",
+      "difficulty": "expert",
+      "axes": ["diagonal_down", "diagonal_up"],
+      "par_seconds": 300,
+      "base_points": 3000,
+      "two_player": true,
+      "rows": ["O.O.O.", ".O.O.O", "O.O.O.", ".O...O", "O.O.O.", ".O.O.O"]
+    },
+    {
+      "id": "E03",
+      "number": 3,
+      "origin": [13, 6],
+      "description": "KELP FOREST TRIANGLE",
+      "background_id": "underwater-03-kelp-forest",
+      "surface_id": "triangle",
       "difficulty": "expert",
       "axes": ["horizontal", "vertical", "diagonal_down"],
       "par_seconds": 480,
       "base_points": 4000,
       "two_player": true,
-      "rows": [
-        ".     ",
-        "OO    ",
-        "OOO   ",
-        "OOOO  ",
-        "OOOOO ",
-        "OOOOOO"
-      ]
+      "rows": [".     ", "OO    ", "OOO   ", "OOOO  ", "OOOOO ", "OOOOOO"]
     }
   ]
 }

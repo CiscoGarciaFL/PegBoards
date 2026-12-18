@@ -49,7 +49,9 @@ const QHash<QChar, Glyph> &font()
         {u'E', {0x7C, 0x40, 0x40, 0x78, 0x40, 0x40, 0x7C}},
         {u'G', {0x38, 0x44, 0x40, 0x5C, 0x44, 0x44, 0x3C}},
         {u'I', {0x38, 0x10, 0x10, 0x10, 0x10, 0x10, 0x38}},
+        {u'L', {0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x7C}},
         {u'M', {0x44, 0x6C, 0x54, 0x54, 0x44, 0x44, 0x44}},
+        {u'N', {0x44, 0x64, 0x64, 0x54, 0x4C, 0x4C, 0x44}},
         {u'O', {0x38, 0x44, 0x44, 0x44, 0x44, 0x44, 0x38}},
         {u'P', {0x78, 0x44, 0x44, 0x78, 0x40, 0x40, 0x40}},
         {u'R', {0x78, 0x44, 0x44, 0x78, 0x50, 0x48, 0x44}},
@@ -358,8 +360,11 @@ QVariantMap TargetPreviewModel::renderBoard(
     }
 
     const QStringList rows = board.value(QStringLiteral("rows")).toStringList();
-    const QString surfaceName = isTriangle(rows)
-        ? QStringLiteral("triangle") : QStringLiteral("square");
+    QString surfaceName = board.value(QStringLiteral("surfaceId")).toString();
+    if (surfaceName.isEmpty()) {
+        surfaceName = isTriangle(rows)
+            ? QStringLiteral("triangle") : QStringLiteral("square");
+    }
     const QJsonObject surface = manifest.value(QStringLiteral("surfaces"))
         .toObject().value(surfaceName).toObject();
     const QJsonArray tileSize = surface.value(QStringLiteral("tile_size")).toArray();
@@ -436,7 +441,7 @@ QVariantMap TargetPreviewModel::renderBoard(
     const int renderedHeight = 1 + (logicalHeight - 1) * spacingY;
     const int surfaceColumns = renderedWidth + 2 * margin;
     const int surfaceRows = renderedHeight + 2 * margin;
-    const int hudRows = twoPlayer ? 5 : 3;
+    const int hudRows = 3;
     if (surfaceColumns > screenColumns || surfaceRows > screenRows - hudRows) {
         setError(QStringLiteral(
             "The placeholder native renderer currently requires a top HUD layout"));
@@ -470,6 +475,51 @@ QVariantMap TargetPreviewModel::renderBoard(
         screenRows * cellHeight,
         QImage::Format_RGB32);
     image.fill(paletteColor(1));
+    const QString backgroundId
+        = board.value(QStringLiteral("backgroundId")).toString();
+    const QString backgroundPath = QFileInfo(
+        QDir(m_targetRoot).filePath(
+            QStringLiteral("../assets/source/backgrounds/underwater/previews/adaptive16/%1-256x144-adaptive16.png")
+                .arg(backgroundId))).absoluteFilePath();
+    const QImage backgroundImage(backgroundPath);
+    if (backgroundImage.size() != QSize(256, 144)) {
+        setError(QStringLiteral("Background preview is missing or is not 256x144: %1")
+            .arg(backgroundPath));
+        return {};
+    }
+    for (int y = 0; y < backgroundImage.height(); ++y) {
+        for (int x = 0; x < backgroundImage.width(); ++x) {
+            image.setPixelColor(x, (3 * cellHeight) + y, backgroundImage.pixelColor(x, y));
+        }
+    }
+    sourceFiles.append(QVariantMap{
+        {QStringLiteral("format"), QStringLiteral("PNG background preview")},
+        {QStringLiteral("path"), backgroundPath},
+        {QStringLiteral("sha256"), sha256(backgroundPath)},
+        {QStringLiteral("matchesManifest"), true},
+    });
+    // Match the cartridge's compact two-row status window: a 27-cell gray
+    // face at columns 2-28, with a checkerboard shadow down the left and
+    // across screen row 2. The background begins immediately below it.
+    for (int y = 0; y < 2 * cellHeight; ++y) {
+        for (int x = 2 * cellWidth; x < 29 * cellWidth; ++x) {
+            image.setPixelColor(x, y, paletteColor(14));
+        }
+    }
+    const auto drawShadowCell = [&](int cellX, int cellY) {
+        for (int y = 0; y < cellHeight; ++y) {
+            for (int x = 0; x < cellWidth; ++x) {
+                image.setPixelColor(
+                    cellX * cellWidth + x,
+                    cellY * cellHeight + y,
+                    ((x + y) & 1) ? paletteColor(14) : paletteColor(1));
+            }
+        }
+    };
+    drawShadowCell(1, 1);
+    for (int x = 1; x < 28; ++x) {
+        drawShadowCell(x, 2);
+    }
     const QJsonObject dynamicSurface
         = manifest.value(QStringLiteral("dynamic_surface")).toObject();
     const int fillColor = dynamicSurface.value(QStringLiteral("fill_foreground")).toInt(-1);
@@ -482,6 +532,10 @@ QVariantMap TargetPreviewModel::renderBoard(
     QSet<QByteArray> edge45Patterns;
     QVariantList semanticSurfaceCells;
     int surfaceTileCount = 0;
+    const int sourceTileX0 = std::max(
+        0, (referenceColumns - surfaceColumns) / 2);
+    const int sourceTileY0 = std::max(
+        0, (referenceRows - surfaceRows) / 2);
     for (int y = 0; y < surfaceRows; ++y) {
         for (int x = 0; x < surfaceColumns; ++x) {
             if (!surfaceAt(surfaceCells, surfaceColumns, surfaceRows, x, y)) {
@@ -496,14 +550,20 @@ QVariantMap TargetPreviewModel::renderBoard(
             } else if (tile.edge90) {
                 edge90Patterns.insert(key);
             }
-            drawPattern(
-                &image,
-                surfaceCellX + x,
-                surfaceCellY + y,
-                cellWidth,
-                cellHeight,
-                tile.pattern,
-                paletteColor(fillColor));
+            const int sourceTileX = std::min(
+                referenceColumns - 1, sourceTileX0 + x);
+            const int sourceTileY = std::min(
+                referenceRows - 1, sourceTileY0 + y);
+            for (int pixelY = 0; pixelY < cellHeight; ++pixelY) {
+                for (int pixelX = 0; pixelX < cellWidth; ++pixelX) {
+                    image.setPixelColor(
+                        (surfaceCellX + x) * cellWidth + pixelX,
+                        (surfaceCellY + y) * cellHeight + pixelY,
+                        surfaceImage.pixelColor(
+                            sourceTileX * cellWidth + pixelX,
+                            sourceTileY * cellHeight + pixelY));
+                }
+            }
             semanticSurfaceCells.append(QVariantMap{
                 {QStringLiteral("x"), x},
                 {QStringLiteral("y"), y},
@@ -516,36 +576,31 @@ QVariantMap TargetPreviewModel::renderBoard(
     }
 
     const int pegs = board.value(QStringLiteral("pegs")).toInt();
-    const int maximumScore = board.value(QStringLiteral("basePoints")).toInt() * 2;
     if (twoPlayer) {
         drawText(
             &image,
-            QStringLiteral("BOARD %1       TURN P1")
-                .arg(board.value(QStringLiteral("id")).toString()),
+            QStringLiteral("BOARD %1    TIME 00:00")
+                .arg(board.value(QStringLiteral("number")).toInt(), 2, 10, u'0'),
             0, screenColumns, cellWidth, cellHeight, paletteColor(15));
-        const QString playerLine = QStringLiteral("T00:00 P%1/%1 S%2")
+        const QString playerLine = QStringLiteral("PEGS %1/%1  SCORE %2")
             .arg(pegs, 2, 10, u'0')
-            .arg(maximumScore, 4, 10, u'0');
+            .arg(0, 6, 10, u'0');
         drawText(
             &image,
-            QStringLiteral("P1> %1").arg(playerLine),
-            2, screenColumns, cellWidth, cellHeight, paletteColor(7));
-        drawText(
-            &image,
-            QStringLiteral("P2  %1").arg(playerLine),
-            4, screenColumns, cellWidth, cellHeight, paletteColor(14));
+            playerLine,
+            1, screenColumns, cellWidth, cellHeight, paletteColor(1));
     } else {
         drawText(
             &image,
             QStringLiteral("BOARD %1   TIME 00:00")
                 .arg(board.value(QStringLiteral("id")).toString()),
-            0, screenColumns, cellWidth, cellHeight, paletteColor(15));
+            0, screenColumns, cellWidth, cellHeight, paletteColor(1));
         drawText(
             &image,
             QStringLiteral("PEGS %1/%1  SCORE %2")
                 .arg(pegs, 2, 10, u'0')
-                .arg(maximumScore, 6, 10, u'0'),
-            2, screenColumns, cellWidth, cellHeight, paletteColor(14));
+                .arg(0, 6, 10, u'0'),
+            1, screenColumns, cellWidth, cellHeight, paletteColor(1));
     }
 
     std::array<unsigned char, 8> pegPattern = {};
@@ -594,6 +649,17 @@ QVariantMap TargetPreviewModel::renderBoard(
         }
     }
 
+    const QString description = board.value(QStringLiteral("description")).toString();
+    drawText(
+        &image,
+        QString(std::max(0, 32 - static_cast<int>(description.size())), u' ')
+            + description,
+        23,
+        screenColumns,
+        cellWidth,
+        cellHeight,
+        paletteColor(15));
+
     QByteArray pngBytes;
     QBuffer buffer(&pngBytes);
     buffer.open(QIODevice::WriteOnly);
@@ -609,7 +675,7 @@ QVariantMap TargetPreviewModel::renderBoard(
         {QStringLiteral("skinId"), manifest.value(QStringLiteral("skin_id")).toString()},
         {QStringLiteral("skinName"), manifest.value(QStringLiteral("display_name")).toString()},
         {QStringLiteral("skinStatus"), manifest.value(QStringLiteral("status")).toString()},
-        {QStringLiteral("surfaceRole"), QStringLiteral("dynamic_placeholder")},
+        {QStringLiteral("surfaceRole"), QStringLiteral("native_template_texture")},
         {QStringLiteral("referenceSurfaceRole"), surfaceName},
         {QStringLiteral("referenceColumns"), referenceColumns},
         {QStringLiteral("referenceRows"), referenceRows},
@@ -632,12 +698,13 @@ QVariantMap TargetPreviewModel::renderBoard(
         {QStringLiteral("sourceFiles"), sourceFiles},
         {QStringLiteral("nativeWarnings"), nativeWarnings},
         {QStringLiteral("twoPlayer"), twoPlayer},
+        {QStringLiteral("backgroundId"), backgroundId},
+        {QStringLiteral("backgroundPath"), backgroundPath},
         {QStringLiteral("artifactSummary"),
-            QStringLiteral("%1 surface tiles, %2 unique patterns (%3 crude 90-degree, %4 crude 45-degree)")
+            QStringLiteral("%1 native-textured surface tiles from the %2 template; %3 mask patterns")
                 .arg(surfaceTileCount)
-                .arg(surfacePatterns.size())
-                .arg(edge90Patterns.size())
-                .arg(edge45Patterns.size())},
+                .arg(surfaceName)
+                .arg(surfacePatterns.size())},
     };
 }
 

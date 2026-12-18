@@ -7,6 +7,8 @@ add_library(pegboards_designer_core STATIC
     TargetProfileModel.hpp
     TargetPreviewModel.cpp
     TargetPreviewModel.hpp
+    TileSetModel.cpp
+    TileSetModel.hpp
 )
 
 target_include_directories(pegboards_designer_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -56,6 +58,7 @@ target_link_libraries(PegBoardsDesigner
 target_compile_definitions(PegBoardsDesigner PRIVATE
     PEGBOARDS_DEFAULT_CATALOG_PATH="${CMAKE_SOURCE_DIR}/../boards/boards.json"
     PEGBOARDS_DISPLAY_PROFILE_ROOT="${CMAKE_SOURCE_DIR}/../targets"
+    PEGBOARDS_DEFAULT_TILESET_PATH="${CMAKE_SOURCE_DIR}/../targets/ti994a/skins/board-sources.json"
 )
 
 if(WIN32)

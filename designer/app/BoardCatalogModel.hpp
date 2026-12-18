@@ -12,6 +12,7 @@
 
 
 class BoardEditCommand;
+class CatalogEditCommand;
 
 
 class BoardCatalogModel final : public QAbstractListModel
@@ -33,11 +34,20 @@ class BoardCatalogModel final : public QAbstractListModel
     Q_PROPERTY(bool analysisRunning READ analysisRunning NOTIFY analysisRunningChanged)
     Q_PROPERTY(int analysisBoardIndex READ analysisBoardIndex NOTIFY analysisChanged)
     Q_PROPERTY(QVariantMap analysisResult READ analysisResult NOTIFY analysisChanged)
+    Q_PROPERTY(QStringList usedSurfaceTileIds READ usedSurfaceTileIds NOTIFY usedSurfaceTileIdsChanged)
+    Q_PROPERTY(QVariantList boardSummaries READ boardSummaries NOTIFY boardSummariesChanged)
+    Q_PROPERTY(int projectWidth READ projectWidth NOTIFY projectGridChanged)
+    Q_PROPERTY(int projectHeight READ projectHeight NOTIFY projectGridChanged)
 
 public:
     enum Role {
         BoardIdRole = Qt::UserRole + 1,
         NumberRole,
+        DescriptionRole,
+        BackgroundIdRole,
+        SurfaceIdRole,
+        TileSetIdRole,
+        SurfaceTilesRole,
         DifficultyRole,
         WidthRole,
         HeightRole,
@@ -72,10 +82,34 @@ public:
     bool analysisRunning() const;
     int analysisBoardIndex() const;
     QVariantMap analysisResult() const;
+    QStringList usedSurfaceTileIds() const;
+    QVariantList boardSummaries() const;
+    int projectWidth() const;
+    int projectHeight() const;
 
     Q_INVOKABLE bool load(const QString &path);
     Q_INVOKABLE QVariantMap boardAt(int index) const;
     Q_INVOKABLE bool setCell(int boardIndex, int x, int y, const QString &state);
+    Q_INVOKABLE bool setProjectCell(
+        int boardIndex,
+        int projectX,
+        int projectY,
+        const QString &state);
+    Q_INVOKABLE bool setSurfaceTile(
+        int boardIndex,
+        int x,
+        int y,
+        const QString &tileSetId,
+        const QString &tileId);
+    Q_INVOKABLE bool setSurfaceTiles(
+        int boardIndex,
+        const QString &tileSetId,
+        const QVariantList &placements);
+    Q_INVOKABLE bool clearSurfaceTiles(int boardIndex);
+    Q_INVOKABLE void beginSurfacePaintStroke();
+    Q_INVOKABLE void endSurfacePaintStroke();
+    Q_INVOKABLE int duplicateBoardNumber(int boardIndex);
+    Q_INVOKABLE bool removeBoardNumber(int boardIndex);
     Q_INVOKABLE bool setBoardProperty(
         int boardIndex,
         const QString &property,
@@ -112,14 +146,25 @@ signals:
     void issuesChanged();
     void analysisRunningChanged();
     void analysisChanged();
+    void usedSurfaceTileIdsChanged();
+    void boardSummariesChanged();
+    void catalogStructureChanged();
+    void projectGridChanged();
 
 private:
     struct Board {
         QString id;
         int number = 0;
+        QString description;
+        QString backgroundId;
+        QString surfaceId;
+        QString tileSetId;
+        QStringList surfaceTiles;
         QString difficulty;
         int width = 0;
         int height = 0;
+        int originX = 0;
+        int originY = 0;
         QStringList axes;
         int parSeconds = 0;
         int basePoints = 0;
@@ -132,9 +177,11 @@ private:
     };
 
     friend class BoardEditCommand;
+    friend class CatalogEditCommand;
 
     void clearWithError(const QString &path, const QString &message);
     void applyBoard(int index, const Board &board);
+    void applyCatalog(const QList<Board> &boards);
     bool pushEdit(int index, const Board &after, const QString &description);
     void setError(const QString &message);
     void rebuildIssues();
@@ -149,6 +196,8 @@ private:
     static QVariantMap toVariantMap(const Board &board);
 
     QList<Board> m_boards;
+    int m_projectWidth = 32;
+    int m_projectHeight = 18;
     QString m_sourcePath;
     QString m_errorString;
     bool m_valid = false;
@@ -160,5 +209,6 @@ private:
     QVariantMap m_analysisResult;
     int m_analysisBoardIndex = -1;
     bool m_analysisRunning = false;
+    bool m_surfacePaintStrokeActive = false;
     quint64 m_revision = 0;
 };

@@ -1,0 +1,28 @@
+{
+  "dimensions": {
+    "pixels": [
+      48,
+      48
+    ],
+    "tiles": [
+      6,
+      6
+    ]
+  },
+  "graphics_mode": "TMS9918A Graphics II",
+  "palette_indices": {
+    "black": 1,
+    "light_green": 3,
+    "light_cyan": 7,
+    "light_red": 8,
+    "light_yellow": 11
+  },
+  "tile_scanline_color_limit": 2,
+  "pattern_bytes": 288,
+  "color_bytes": 288,
+  "gauge": [
+    "red/hard",
+    "yellow/medium",
+    "green/easy"
+  ]
+}

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import json
 import subprocess
 import sys
 import zipfile
@@ -14,6 +15,7 @@ TARGET_ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY_ROOT = TARGET_ROOT.parent.parent
 BUILD = TARGET_ROOT / "build"
 BANK_SIZE = 8192
+CARTRIDGE_BANKS = 32
 
 
 def find_xas99() -> Path:
@@ -37,6 +39,7 @@ def assemble() -> bytes:
         old.unlink()
     run(sys.executable, TARGET_ROOT / "tools" / "build_board_skin_previews.py")
     run(sys.executable, TARGET_ROOT / "tools" / "build_assets.py")
+    run(sys.executable, TARGET_ROOT / "tools" / "build_backgrounds.py")
     run(sys.executable, TARGET_ROOT / "tools" / "build_gameplay.py")
     run(sys.executable, TARGET_ROOT / "tools" / "build_audio.py")
     run(
@@ -211,7 +214,7 @@ def main() -> None:
             f"title_board.bin is {len(title_board)} bytes; maximum is {BANK_SIZE}"
         )
 
-    banks = (
+    banks = [
         bank_zero,
         title[:BANK_SIZE],
         title[BANK_SIZE:],
@@ -220,15 +223,38 @@ def main() -> None:
         title_board,
         menu,
         b"",
+    ]
+    background_manifest = json.loads(
+        (BUILD / "background_manifest.json").read_text(encoding="utf-8")
     )
-    image = BUILD / "pegboards8.bin"
+    for background in background_manifest["backgrounds"]:
+        for bank_key, output_key in (
+            ("pattern_bank", "pattern_output"),
+            ("color_bank", "color_output"),
+        ):
+            bank = int(background[bank_key])
+            while len(banks) <= bank:
+                banks.append(b"")
+            payload = (BUILD / str(background[output_key])).read_bytes()
+            if len(payload) > BANK_SIZE:
+                raise SystemExit(
+                    f"{background['id']} {bank_key} is {len(payload)} bytes; "
+                    f"maximum is {BANK_SIZE}"
+                )
+            banks[bank] = payload
+    if len(banks) > CARTRIDGE_BANKS:
+        raise SystemExit(
+            f"cartridge needs {len(banks)} banks; configured for {CARTRIDGE_BANKS}"
+        )
+    banks.extend([b""] * (CARTRIDGE_BANKS - len(banks)))
+    image = BUILD / "pegboards32.bin"
     with image.open("wb") as output:
         for bank in banks:
             output.write(bank.ljust(BANK_SIZE, b"\xFF"))
     rpk = write_rpk(image)
 
     stage_test_image = BUILD / "title_stage_test8.bin"
-    stage_test_banks = (
+    stage_test_banks = [
         bank_zero,
         title[:BANK_SIZE],
         title[BANK_SIZE:],
@@ -237,13 +263,13 @@ def main() -> None:
         title_board,
         menu,
         b"",
-    )
+    ]
     with stage_test_image.open("wb") as output:
         for bank in stage_test_banks:
             output.write(bank.ljust(BANK_SIZE, b"\xFF"))
 
     scroll_prep_test_image = BUILD / "title_scroll_prep_test8.bin"
-    scroll_prep_test_banks = (
+    scroll_prep_test_banks = [
         bank_zero,
         title[:BANK_SIZE],
         title[BANK_SIZE:],
@@ -252,14 +278,14 @@ def main() -> None:
         title_board,
         menu,
         b"",
-    )
+    ]
     with scroll_prep_test_image.open("wb") as output:
         for bank in scroll_prep_test_banks:
             output.write(bank.ljust(BANK_SIZE, b"\xFF"))
     print(
         f"{image.relative_to(REPOSITORY_ROOT)}: "
-        f"{image.stat().st_size // 1024} KiB, 8 paged378 banks "
-        f"(7 used, 1 erased padding bank)"
+        f"{image.stat().st_size // 1024} KiB, {CARTRIDGE_BANKS} paged378 banks "
+        f"({sum(bool(bank) for bank in banks)} used)"
     )
     print(f"{rpk.relative_to(REPOSITORY_ROOT)}: MAME paged378 cartridge")
     print(

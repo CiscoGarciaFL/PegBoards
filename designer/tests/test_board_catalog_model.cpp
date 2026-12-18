@@ -2,9 +2,13 @@
 #include "PlaytestModel.hpp"
 #include "TargetProfileModel.hpp"
 #include "TargetPreviewModel.hpp"
+#include "TileSetModel.hpp"
 
 #include <QFile>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -17,6 +21,10 @@ private slots:
     void loadsCanonicalCatalog();
     void reportsMissingCatalog();
     void reportsStructuredIssues();
+    void paintsSharedSurfaceTilesAndSaves();
+    void editsHoleGeometryOnTheProjectGrid();
+    void managesWholeBoardNumbersWithUndoRedo();
+    void loadsBoardArtSourceProject();
     void transformsGridWithUndoRedo();
     void analyzesWithSharedGameplayCore();
     void loadsTargetProfilesAndCalculatesFit();
@@ -31,7 +39,7 @@ void BoardCatalogModelTests::loadsCanonicalCatalog()
     BoardCatalogModel model;
     QVERIFY(model.load(QString::fromUtf8(PEGBOARDS_TEST_CATALOG_PATH)));
     QVERIFY(model.valid());
-    QCOMPARE(model.rowCount(), 3);
+    QCOMPARE(model.rowCount(), 9);
     QCOMPARE(model.errorString(), QString());
     QCOMPARE(model.issueCount(), 0);
     QCOMPARE(model.errorCount(), 0);
@@ -44,8 +52,17 @@ void BoardCatalogModelTests::loadsCanonicalCatalog()
     QCOMPARE(beginner.value(QStringLiteral("holes")).toInt(), 12);
     QCOMPARE(beginner.value(QStringLiteral("pegs")).toInt(), 11);
     QCOMPARE(beginner.value(QStringLiteral("basePoints")).toInt(), 1000);
+    QCOMPARE(
+        beginner.value(QStringLiteral("description")).toString(),
+        QStringLiteral("CORAL CROSSING"));
+    QCOMPARE(
+        beginner.value(QStringLiteral("backgroundId")).toString(),
+        QStringLiteral("underwater-01-coral-reef"));
+    QCOMPARE(
+        beginner.value(QStringLiteral("surfaceId")).toString(),
+        QStringLiteral("square"));
 
-    const QVariantMap novice = model.boardAt(1);
+    const QVariantMap novice = model.boardAt(4);
     QCOMPARE(
         novice.value(QStringLiteral("axes")).toStringList(),
         QStringList({QStringLiteral("diagonal_down"), QStringLiteral("diagonal_up")}));
@@ -70,7 +87,7 @@ void BoardCatalogModelTests::reportsStructuredIssues()
     BoardCatalogModel model;
     QVERIFY(model.load(QString::fromUtf8(PEGBOARDS_TEST_CATALOG_PATH)));
 
-    QVERIFY(model.setBoardProperty(0, QStringLiteral("id"), QStringLiteral("N02")));
+    QVERIFY(model.setBoardProperty(0, QStringLiteral("id"), QStringLiteral("N50")));
     QVERIFY(model.issueCount() >= 2);
     QVERIFY(model.errorCount() >= 2);
 
@@ -106,6 +123,205 @@ void BoardCatalogModelTests::reportsStructuredIssues()
 
     model.undo();
     QCOMPARE(model.issueCount(), 0);
+}
+
+
+void BoardCatalogModelTests::paintsSharedSurfaceTilesAndSaves()
+{
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+
+    BoardCatalogModel model;
+    QVERIFY(model.load(QString::fromUtf8(PEGBOARDS_TEST_CATALOG_PATH)));
+    QVERIFY(model.setSurfaceTile(
+        0,
+        2,
+        3,
+        QStringLiteral("ti99-board-sources-v1"),
+        QStringLiteral("square-r03-c02")));
+    QCOMPARE(model.undoText(), QStringLiteral("Paint board surface tile"));
+    QCOMPARE(
+        model.usedSurfaceTileIds(),
+        QStringList({QStringLiteral("square-r03-c02")}));
+
+    for (const int variantIndex : {0, 3, 6}) {
+        const QVariantMap board = model.boardAt(variantIndex);
+        QCOMPARE(
+            board.value(QStringLiteral("tileSetId")).toString(),
+            QStringLiteral("ti99-board-sources-v1"));
+        QCOMPARE(board.value(QStringLiteral("surfaceWidth")).toInt(), 9);
+        QCOMPARE(board.value(QStringLiteral("surfaceHeight")).toInt(), 7);
+        const QStringList tiles = board.value(QStringLiteral("surfaceTiles")).toStringList();
+        QCOMPARE(tiles.size(), 63);
+        QCOMPARE(tiles.at(3 * 9 + 2), QStringLiteral("square-r03-c02"));
+    }
+    QCOMPARE(model.issueCount(), 0);
+
+    model.undo();
+    QVERIFY(model.usedSurfaceTileIds().isEmpty());
+    for (const int variantIndex : {0, 3, 6}) {
+        QVERIFY(model.boardAt(variantIndex)
+                    .value(QStringLiteral("surfaceTiles")).toStringList().isEmpty());
+    }
+    model.redo();
+    QCOMPARE(
+        model.usedSurfaceTileIds(),
+        QStringList({QStringLiteral("square-r03-c02")}));
+
+    QVERIFY(model.setSurfaceTiles(
+        0,
+        QStringLiteral("ti99-board-sources-v1"),
+        QVariantList{
+            QVariantMap{
+                {QStringLiteral("x"), 3},
+                {QStringLiteral("y"), 3},
+                {QStringLiteral("tileId"), QStringLiteral("cross-r04-c05")},
+            },
+            QVariantMap{
+                {QStringLiteral("x"), 4},
+                {QStringLiteral("y"), 3},
+                {QStringLiteral("tileId"), QStringLiteral("cross-r04-c06")},
+            },
+        }));
+    QCOMPARE(model.undoText(), QStringLiteral("Stamp board surface tiles"));
+    QCOMPARE(
+        model.usedSurfaceTileIds(),
+        QStringList({QStringLiteral("cross-r04-c05"),
+                     QStringLiteral("cross-r04-c06"),
+                     QStringLiteral("square-r03-c02")}));
+    model.undo();
+    QCOMPARE(
+        model.usedSurfaceTileIds(),
+        QStringList({QStringLiteral("square-r03-c02")}));
+
+    const QString savedPath = temporary.filePath(QStringLiteral("painted-boards.json"));
+    QVERIFY(model.saveAs(savedPath));
+    BoardCatalogModel reopened;
+    QVERIFY(reopened.load(savedPath));
+    QCOMPARE(
+        reopened.boardAt(3).value(QStringLiteral("surfaceTiles")).toStringList().at(29),
+        QStringLiteral("square-r03-c02"));
+    QVERIFY(reopened.clearSurfaceTiles(3));
+    for (const int variantIndex : {0, 3, 6}) {
+        QVERIFY(reopened.boardAt(variantIndex)
+                    .value(QStringLiteral("surfaceTiles")).toStringList().isEmpty());
+    }
+}
+
+
+void BoardCatalogModelTests::managesWholeBoardNumbersWithUndoRedo()
+{
+    BoardCatalogModel model;
+    QVERIFY(model.load(QString::fromUtf8(PEGBOARDS_TEST_CATALOG_PATH)));
+    QCOMPARE(model.boardSummaries().size(), 3);
+
+    const int duplicatedIndex = model.duplicateBoardNumber(0);
+    QVERIFY(duplicatedIndex >= 0);
+    QCOMPARE(model.rowCount(), 12);
+    QCOMPARE(model.boardSummaries().size(), 4);
+    QCOMPARE(model.boardAt(duplicatedIndex).value(QStringLiteral("id")).toString(),
+             QStringLiteral("B04"));
+    QCOMPARE(model.issueCount(), 0);
+    QCOMPARE(model.undoText(), QStringLiteral("Duplicate board 01 as 04"));
+
+    model.undo();
+    QCOMPARE(model.rowCount(), 9);
+    QCOMPARE(model.boardSummaries().size(), 3);
+    model.redo();
+    QCOMPARE(model.rowCount(), 12);
+    QCOMPARE(model.boardSummaries().size(), 4);
+
+    QVERIFY(model.removeBoardNumber(duplicatedIndex));
+    QCOMPARE(model.rowCount(), 9);
+    QCOMPARE(model.boardSummaries().size(), 3);
+    QCOMPARE(model.undoText(), QStringLiteral("Remove board 04"));
+    model.undo();
+    QCOMPARE(model.rowCount(), 12);
+    QCOMPARE(model.boardSummaries().size(), 4);
+}
+
+
+void BoardCatalogModelTests::editsHoleGeometryOnTheProjectGrid()
+{
+    BoardCatalogModel model;
+    QVERIFY(model.load(QString::fromUtf8(PEGBOARDS_TEST_CATALOG_PATH)));
+    QCOMPARE(model.projectWidth(), 32);
+    QCOMPARE(model.projectHeight(), 18);
+    QCOMPARE(model.boardAt(0).value(QStringLiteral("originX")).toInt(), 14);
+    QCOMPARE(model.boardAt(0).value(QStringLiteral("originY")).toInt(), 7);
+
+    QVERIFY(model.setProjectCell(0, 13, 7, QStringLiteral("peg")));
+    QCOMPARE(model.undoText(), QStringLiteral("Add board hole"));
+    for (const int variantIndex : {0, 3, 6}) {
+        const QVariantMap board = model.boardAt(variantIndex);
+        QCOMPARE(board.value(QStringLiteral("originX")).toInt(), 13);
+        QCOMPARE(board.value(QStringLiteral("width")).toInt(), 5);
+        QCOMPARE(board.value(QStringLiteral("rows")).toStringList().first().front(), u'O');
+    }
+
+    model.undo();
+    for (const int variantIndex : {0, 3, 6}) {
+        const QVariantMap board = model.boardAt(variantIndex);
+        QCOMPARE(board.value(QStringLiteral("originX")).toInt(), 14);
+        QCOMPARE(board.value(QStringLiteral("width")).toInt(), 4);
+    }
+    model.redo();
+    QVERIFY(model.setProjectCell(3, 13, 7, QStringLiteral("outside")));
+    for (const int variantIndex : {0, 3, 6}) {
+        QCOMPARE(model.boardAt(variantIndex).value(QStringLiteral("originX")).toInt(), 14);
+    }
+}
+
+
+void BoardCatalogModelTests::loadsBoardArtSourceProject()
+{
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+
+    const QString previewPath = temporary.filePath(QStringLiteral("master.png"));
+    QImage preview(16, 8, QImage::Format_ARGB32);
+    preview.fill(Qt::blue);
+    QVERIFY(preview.save(previewPath));
+    for (const QString &name : {QStringLiteral("master.TIAI"), QStringLiteral("master.TIAK")}) {
+        QFile asset(temporary.filePath(name));
+        QVERIFY(asset.open(QIODevice::WriteOnly));
+        QCOMPARE(asset.write("test", 4), 4);
+    }
+
+    const QJsonObject manifest{
+        {QStringLiteral("format_version"), 1},
+        {QStringLiteral("tileset_id"), QStringLiteral("wood-v1")},
+        {QStringLiteral("display_name"), QStringLiteral("Wood test set")},
+        {QStringLiteral("sources"), QJsonArray{
+            QJsonObject{
+                {QStringLiteral("id"), QStringLiteral("square")},
+                {QStringLiteral("display_name"), QStringLiteral("Square source")},
+                {QStringLiteral("preview_path"), QStringLiteral("master.png")},
+                {QStringLiteral("pattern_path"), QStringLiteral("master.TIAI")},
+                {QStringLiteral("color_path"), QStringLiteral("master.TIAK")},
+                {QStringLiteral("columns"), 2},
+                {QStringLiteral("rows"), 1},
+            },
+        }},
+    };
+    const QString manifestPath = temporary.filePath(QStringLiteral("master.json"));
+    QFile manifestFile(manifestPath);
+    QVERIFY(manifestFile.open(QIODevice::WriteOnly));
+    const QByteArray encoded = QJsonDocument(manifest).toJson();
+    QCOMPARE(manifestFile.write(encoded), encoded.size());
+    manifestFile.close();
+
+    TileSetModel tileSet;
+    QVERIFY(tileSet.load(manifestPath));
+    QVERIFY(tileSet.valid());
+    QCOMPARE(tileSet.tileSetId(), QStringLiteral("wood-v1"));
+    QCOMPARE(tileSet.count(), 2);
+    QCOMPARE(tileSet.sources().size(), 1);
+    QCOMPARE(tileSet.tilesForSource(QStringLiteral("square")).size(), 2);
+    QCOMPARE(
+        tileSet.tileById(QStringLiteral("square-r00-c01"))
+            .value(QStringLiteral("column")).toInt(),
+        1);
 }
 
 
@@ -315,7 +531,7 @@ void BoardCatalogModelTests::rendersNativeTargetPreviewFromAlignedTiles()
     QVERIFY(square.value(QStringLiteral("valid")).toBool());
     QCOMPARE(
         square.value(QStringLiteral("surfaceRole")).toString(),
-        QStringLiteral("dynamic_placeholder"));
+        QStringLiteral("native_template_texture"));
     QCOMPARE(
         square.value(QStringLiteral("referenceSurfaceRole")).toString(),
         QStringLiteral("square"));
@@ -328,7 +544,10 @@ void BoardCatalogModelTests::rendersNativeTargetPreviewFromAlignedTiles()
     QCOMPARE(square.value(QStringLiteral("occupiedTiles")).toInt(), 11);
     QCOMPARE(square.value(QStringLiteral("emptyTiles")).toInt(), 1);
     QCOMPARE(square.value(QStringLiteral("semanticCells")).toList().size(), 12);
-    QCOMPARE(square.value(QStringLiteral("sourceFiles")).toList().size(), 3);
+    QCOMPARE(square.value(QStringLiteral("sourceFiles")).toList().size(), 4);
+    QCOMPARE(
+        square.value(QStringLiteral("backgroundId")).toString(),
+        QStringLiteral("underwater-01-coral-reef"));
     QVERIFY(square.value(QStringLiteral("surfaceTiles")).toInt() > 12);
     QVERIFY(square.value(QStringLiteral("uniqueSurfacePatterns")).toInt() >= 3);
     QVERIFY(square.value(QStringLiteral("edge90Patterns")).toInt() >= 1);
@@ -340,6 +559,18 @@ void BoardCatalogModelTests::rendersNativeTargetPreviewFromAlignedTiles()
         dataUrl.sliced(QStringLiteral("data:image/png;base64,").size()).toLatin1());
     const QImage image = QImage::fromData(png, "PNG");
     QCOMPARE(image.size(), QSize(256, 192));
+    const auto glyphHasPixels = [&](int column) {
+        for (int y = 0; y < 8; ++y) {
+            for (int x = 0; x < 8; ++x) {
+                if (image.pixelColor(column * 8 + x, 23 * 8 + y) != Qt::black) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    QVERIFY(glyphHasPixels(22)); // L in CORAL CROSSING
+    QVERIFY(glyphHasPixels(30)); // N in CORAL CROSSING
 
     const QVariantMap triangle = preview.renderBoard(2, tiIndex, true);
     QVERIFY(triangle.value(QStringLiteral("valid")).toBool());
@@ -351,7 +582,7 @@ void BoardCatalogModelTests::rendersNativeTargetPreviewFromAlignedTiles()
     QCOMPARE(triangle.value(QStringLiteral("surfaceColumns")).toInt(), 13);
     QCOMPARE(triangle.value(QStringLiteral("surfaceRows")).toInt(), 13);
     QCOMPARE(triangle.value(QStringLiteral("surfaceOriginX")).toInt(), 9);
-    QCOMPARE(triangle.value(QStringLiteral("surfaceOriginY")).toInt(), 8);
+    QCOMPARE(triangle.value(QStringLiteral("surfaceOriginY")).toInt(), 7);
     QCOMPARE(triangle.value(QStringLiteral("semanticCells")).toList().size(), 21);
     QVERIFY(triangle.value(QStringLiteral("edge45Patterns")).toInt() >= 1);
 

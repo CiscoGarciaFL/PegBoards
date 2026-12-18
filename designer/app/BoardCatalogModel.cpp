@@ -52,6 +52,31 @@ private:
 };
 
 
+class CatalogEditCommand final : public QUndoCommand
+{
+public:
+    CatalogEditCommand(
+        BoardCatalogModel *model,
+        const QList<BoardCatalogModel::Board> &before,
+        const QList<BoardCatalogModel::Board> &after,
+        const QString &description)
+        : m_model(model)
+        , m_before(before)
+        , m_after(after)
+    {
+        setText(description);
+    }
+
+    void undo() override { m_model->applyCatalog(m_before); }
+    void redo() override { m_model->applyCatalog(m_after); }
+
+private:
+    BoardCatalogModel *m_model;
+    QList<BoardCatalogModel::Board> m_before;
+    QList<BoardCatalogModel::Board> m_after;
+};
+
+
 namespace {
 
 struct RuntimeSnapshot {
@@ -139,8 +164,9 @@ bool buildRuntimeSnapshot(
             }
         }
     }
-    if (holeCount == 0 || pegCount < 2 || pegCount > holeCount) {
-        *error = QStringLiteral("A board needs holes and at least two pegs for analysis");
+    if (holeCount == 0 || pegCount < 2 || pegCount > holeCount
+        || holeCount > 255 || pegCount > 255) {
+        *error = QStringLiteral("Analysis supports 1–255 holes and 2–255 pegs");
         return false;
     }
 
@@ -276,6 +302,16 @@ QVariant BoardCatalogModel::data(const QModelIndex &index, int role) const
         return board.id;
     case NumberRole:
         return board.number;
+    case DescriptionRole:
+        return board.description;
+    case BackgroundIdRole:
+        return board.backgroundId;
+    case SurfaceIdRole:
+        return board.surfaceId;
+    case TileSetIdRole:
+        return board.tileSetId;
+    case SurfaceTilesRole:
+        return board.surfaceTiles;
     case DifficultyRole:
         return board.difficulty;
     case WidthRole:
@@ -307,6 +343,11 @@ QHash<int, QByteArray> BoardCatalogModel::roleNames() const
     return {
         {BoardIdRole, "boardId"},
         {NumberRole, "number"},
+        {DescriptionRole, "description"},
+        {BackgroundIdRole, "backgroundId"},
+        {SurfaceIdRole, "surfaceId"},
+        {TileSetIdRole, "tileSetId"},
+        {SurfaceTilesRole, "surfaceTiles"},
         {DifficultyRole, "difficulty"},
         {WidthRole, "boardWidth"},
         {HeightRole, "boardHeight"},
@@ -411,6 +452,98 @@ QVariantMap BoardCatalogModel::analysisResult() const
 }
 
 
+int BoardCatalogModel::projectWidth() const
+{
+    return m_projectWidth;
+}
+
+
+int BoardCatalogModel::projectHeight() const
+{
+    return m_projectHeight;
+}
+
+
+QStringList BoardCatalogModel::usedSurfaceTileIds() const
+{
+    QSet<QString> used;
+    for (const Board &board : m_boards) {
+        for (const QString &tileId : board.surfaceTiles) {
+            if (!tileId.isEmpty()) {
+                used.insert(tileId);
+            }
+        }
+    }
+    QStringList result = used.values();
+    result.sort();
+    return result;
+}
+
+
+QVariantList BoardCatalogModel::boardSummaries() const
+{
+    QSet<int> uniqueNumbers;
+    for (const Board &board : m_boards) {
+        uniqueNumbers.insert(board.number);
+    }
+    QList<int> numbers = uniqueNumbers.values();
+    std::sort(numbers.begin(), numbers.end());
+
+    QVariantList summaries;
+    for (const int number : numbers) {
+        int primaryIndex = -1;
+        QStringList variantIds;
+        QSet<QString> boardIds;
+        int variantCount = 0;
+        const Board *reference = nullptr;
+        for (int index = 0; index < m_boards.size(); ++index) {
+            const Board &board = m_boards.at(index);
+            if (board.number != number) {
+                continue;
+            }
+            if (reference == nullptr || board.difficulty == QStringLiteral("beginner")) {
+                reference = &board;
+                primaryIndex = index;
+            }
+            variantIds.append(board.id);
+            boardIds.insert(board.id);
+            ++variantCount;
+        }
+        if (reference == nullptr) {
+            continue;
+        }
+        variantIds.sort();
+        int issueCount = 0;
+        int errorCount = 0;
+        for (const QVariant &issueValue : m_issues) {
+            const QVariantMap issue = issueValue.toMap();
+            if (!boardIds.contains(issue.value(QStringLiteral("boardId")).toString())) {
+                continue;
+            }
+            ++issueCount;
+            if (issue.value(QStringLiteral("severity")).toString() == QStringLiteral("error")) {
+                ++errorCount;
+            }
+        }
+        summaries.append(QVariantMap{
+            {QStringLiteral("number"), number},
+            {QStringLiteral("primaryIndex"), primaryIndex},
+            {QStringLiteral("description"), reference->description},
+            {QStringLiteral("backgroundId"), reference->backgroundId},
+            {QStringLiteral("surfaceId"), reference->surfaceId},
+            {QStringLiteral("width"), reference->width},
+            {QStringLiteral("height"), reference->height},
+            {QStringLiteral("variantCount"), variantCount},
+            {QStringLiteral("variantIds"), variantIds},
+            {QStringLiteral("painted"), !reference->surfaceTiles.isEmpty()},
+            {QStringLiteral("issueCount"), issueCount},
+            {QStringLiteral("errorCount"), errorCount},
+        });
+    }
+    return summaries;
+}
+
+
 bool BoardCatalogModel::load(const QString &path)
 {
     QFile source(path);
@@ -439,6 +572,20 @@ bool BoardCatalogModel::load(const QString &path)
         return false;
     }
 
+    int projectWidth = 32;
+    int projectHeight = 18;
+    const QJsonValue gridValue = root.value(QStringLiteral("grid"));
+    if (!gridValue.isUndefined()) {
+        const QJsonObject grid = gridValue.toObject();
+        projectWidth = grid.value(QStringLiteral("width")).toInt(-1);
+        projectHeight = grid.value(QStringLiteral("height")).toInt(-1);
+        if (projectWidth < 1 || projectWidth > 64
+            || projectHeight < 1 || projectHeight > 64) {
+            clearWithError(path, QStringLiteral("grid must define a width and height from 1 to 64"));
+            return false;
+        }
+    }
+
     QList<Board> loaded;
     const QSet<QString> difficulties = {
         QStringLiteral("beginner"),
@@ -463,6 +610,9 @@ bool BoardCatalogModel::load(const QString &path)
         Board board;
         board.id = requiredString(object, QStringLiteral("id"), &error);
         board.number = requiredInteger(object, QStringLiteral("number"), &error);
+        board.description = requiredString(object, QStringLiteral("description"), &error);
+        board.backgroundId = requiredString(object, QStringLiteral("background_id"), &error);
+        board.surfaceId = requiredString(object, QStringLiteral("surface_id"), &error);
         board.difficulty = requiredString(object, QStringLiteral("difficulty"), &error);
         board.parSeconds = requiredInteger(object, QStringLiteral("par_seconds"), &error);
         board.basePoints = requiredInteger(object, QStringLiteral("base_points"), &error);
@@ -472,6 +622,12 @@ bool BoardCatalogModel::load(const QString &path)
         }
         if (!difficulties.contains(board.difficulty)) {
             clearWithError(path, QStringLiteral("%1 has an unknown difficulty").arg(board.id));
+            return false;
+        }
+        if (board.surfaceId != QStringLiteral("square")
+            && board.surfaceId != QStringLiteral("cross")
+            && board.surfaceId != QStringLiteral("triangle")) {
+            clearWithError(path, QStringLiteral("%1 has an unknown surface template").arg(board.id));
             return false;
         }
         if (!object.value(QStringLiteral("two_player")).isBool()) {
@@ -496,8 +652,12 @@ bool BoardCatalogModel::load(const QString &path)
 
         const QJsonValue rowsValue = object.value(QStringLiteral("rows"));
         if (!rowsValue.isArray() || rowsValue.toArray().isEmpty()
-            || rowsValue.toArray().size() > 15) {
-            clearWithError(path, QStringLiteral("%1 rows must contain 1 to 15 entries").arg(board.id));
+            || rowsValue.toArray().size() > static_cast<int>(PB_MAX_HEIGHT)) {
+            clearWithError(
+                path,
+                QStringLiteral("%1 rows must contain 1 to %2 entries")
+                    .arg(board.id)
+                    .arg(PB_MAX_HEIGHT));
             return false;
         }
         for (const QJsonValue rowValue : rowsValue.toArray()) {
@@ -509,8 +669,13 @@ bool BoardCatalogModel::load(const QString &path)
             if (board.width == 0) {
                 board.width = row.size();
             }
-            if (row.isEmpty() || row.size() != board.width || row.size() > 15) {
-                clearWithError(path, QStringLiteral("%1 rows must be rectangular and at most 15 wide").arg(board.id));
+            if (row.isEmpty() || row.size() != board.width
+                || row.size() > static_cast<int>(PB_MAX_WIDTH)) {
+                clearWithError(
+                    path,
+                    QStringLiteral("%1 rows must be rectangular and at most %2 wide")
+                        .arg(board.id)
+                        .arg(PB_MAX_WIDTH));
                 return false;
             }
             for (const QChar cell : row) {
@@ -528,12 +693,80 @@ bool BoardCatalogModel::load(const QString &path)
             board.rows.append(row);
         }
         board.height = board.rows.size();
+        const QJsonArray origin = object.value(QStringLiteral("origin")).toArray();
+        if (origin.isEmpty()) {
+            board.originX = (projectWidth - board.width) / 2;
+            board.originY = (projectHeight - board.height) / 2;
+        } else if (origin.size() == 2
+                   && origin.at(0).isDouble()
+                   && origin.at(1).isDouble()) {
+            board.originX = origin.at(0).toInt(-1);
+            board.originY = origin.at(1).toInt(-1);
+        } else {
+            clearWithError(path, QStringLiteral("%1 origin must contain x and y").arg(board.id));
+            return false;
+        }
+        if (board.originX < 0 || board.originY < 0
+            || board.originX + board.width > projectWidth
+            || board.originY + board.height > projectHeight) {
+            clearWithError(path, QStringLiteral("%1 is outside the project grid").arg(board.id));
+            return false;
+        }
+
+        const QJsonValue tileSetValue = object.value(QStringLiteral("tile_set_id"));
+        const QJsonValue surfaceTilesValue = object.value(QStringLiteral("surface_tiles"));
+        if (!tileSetValue.isUndefined() || !surfaceTilesValue.isUndefined()) {
+            if (!tileSetValue.isString() || tileSetValue.toString().isEmpty()) {
+                clearWithError(path, QStringLiteral("%1 tile_set_id must be a nonempty string").arg(board.id));
+                return false;
+            }
+            if (!surfaceTilesValue.isArray()) {
+                clearWithError(path, QStringLiteral("%1 surface_tiles must be an array").arg(board.id));
+                return false;
+            }
+            board.tileSetId = tileSetValue.toString();
+            const int surfaceWidth = board.width * 2 + 1;
+            const int surfaceHeight = board.height * 2 + 1;
+            const QJsonArray surfaceRows = surfaceTilesValue.toArray();
+            if (surfaceRows.size() != surfaceHeight) {
+                clearWithError(
+                    path,
+                    QStringLiteral("%1 surface_tiles must contain %2 rows")
+                        .arg(board.id)
+                        .arg(surfaceHeight));
+                return false;
+            }
+            for (const QJsonValue surfaceRowValue : surfaceRows) {
+                if (!surfaceRowValue.isArray()
+                    || surfaceRowValue.toArray().size() != surfaceWidth) {
+                    clearWithError(
+                        path,
+                        QStringLiteral("%1 surface tile rows must contain %2 entries")
+                            .arg(board.id)
+                            .arg(surfaceWidth));
+                    return false;
+                }
+                for (const QJsonValue tileValue : surfaceRowValue.toArray()) {
+                    if (!tileValue.isString()) {
+                        clearWithError(
+                            path,
+                            QStringLiteral("%1 surface tile identifiers must be strings").arg(board.id));
+                        return false;
+                    }
+                    board.surfaceTiles.append(tileValue.toString());
+                }
+            }
+        }
         loaded.append(board);
     }
 
     beginResetModel();
     m_boards = loaded;
     endResetModel();
+    const bool projectGridChanged = m_projectWidth != projectWidth
+        || m_projectHeight != projectHeight;
+    m_projectWidth = projectWidth;
+    m_projectHeight = projectHeight;
     m_sourcePath = path;
     m_errorString.clear();
     m_valid = true;
@@ -546,6 +779,10 @@ bool BoardCatalogModel::load(const QString &path)
     emit sourcePathChanged();
     emit errorStringChanged();
     emit validChanged();
+    emit usedSurfaceTileIdsChanged();
+    if (projectGridChanged) {
+        emit this->projectGridChanged();
+    }
     return true;
 }
 
@@ -603,6 +840,446 @@ bool BoardCatalogModel::setCell(
 }
 
 
+bool BoardCatalogModel::setProjectCell(
+    int boardIndex,
+    int projectX,
+    int projectY,
+    const QString &state)
+{
+    if (boardIndex < 0 || boardIndex >= m_boards.size()) {
+        setError(QStringLiteral("Board index is outside the catalog"));
+        return false;
+    }
+    if (projectX < 0 || projectX >= m_projectWidth
+        || projectY < 0 || projectY >= m_projectHeight) {
+        setError(QStringLiteral("Cell coordinate is outside the project grid"));
+        return false;
+    }
+
+    QChar value;
+    if (state == QStringLiteral("peg")) {
+        value = u'O';
+    } else if (state == QStringLiteral("hole")) {
+        value = u'.';
+    } else if (state == QStringLiteral("outside")) {
+        value = u' ';
+    } else {
+        setError(QStringLiteral("Unknown cell paint state: %1").arg(state));
+        return false;
+    }
+
+    const Board &selected = m_boards.at(boardIndex);
+    const int boardNumber = selected.number;
+    QList<QStringList> projectRows;
+    projectRows.reserve(m_boards.size());
+    for (const Board &board : m_boards) {
+        QStringList grid(m_projectHeight, QString(m_projectWidth, u' '));
+        if (board.number == boardNumber) {
+            for (int y = 0; y < board.height; ++y) {
+                for (int x = 0; x < board.width; ++x) {
+                    grid[board.originY + y][board.originX + x] = board.rows.at(y).at(x);
+                }
+            }
+        }
+        projectRows.append(grid);
+    }
+
+    const QChar existing = projectRows.at(boardIndex).at(projectY).at(projectX);
+    const bool changesGeometry = (value == u' ' && existing != u' ')
+        || (value != u' ' && existing == u' ');
+    if (existing == value && !changesGeometry) {
+        return true;
+    }
+
+    for (int index = 0; index < m_boards.size(); ++index) {
+        if (m_boards.at(index).number != boardNumber) {
+            continue;
+        }
+        if (changesGeometry) {
+            projectRows[index][projectY][projectX]
+                = value == u' ' ? u' ' : (index == boardIndex ? value : u'O');
+        } else if (index == boardIndex) {
+            projectRows[index][projectY][projectX] = value;
+        }
+    }
+
+    int left = m_projectWidth;
+    int right = -1;
+    int top = m_projectHeight;
+    int bottom = -1;
+    const QStringList &selectedGrid = projectRows.at(boardIndex);
+    for (int y = 0; y < m_projectHeight; ++y) {
+        for (int x = 0; x < m_projectWidth; ++x) {
+            if (selectedGrid.at(y).at(x) == u' ') {
+                continue;
+            }
+            left = std::min(left, x);
+            right = std::max(right, x);
+            top = std::min(top, y);
+            bottom = std::max(bottom, y);
+        }
+    }
+    if (right < left || bottom < top) {
+        setError(QStringLiteral("A board must contain at least one hole"));
+        return false;
+    }
+    const int newWidth = right - left + 1;
+    const int newHeight = bottom - top + 1;
+    if (newWidth > static_cast<int>(PB_MAX_WIDTH)
+        || newHeight > static_cast<int>(PB_MAX_HEIGHT)) {
+        setError(QStringLiteral("The active hole shape exceeds the project limits"));
+        return false;
+    }
+
+    setError({});
+    m_undoStack.beginMacro(
+        changesGeometry
+            ? (value == u' ' ? QStringLiteral("Remove board hole")
+                             : QStringLiteral("Add board hole"))
+            : (value == u'O' ? QStringLiteral("Place occupied peg")
+                             : QStringLiteral("Place empty hole")));
+    for (int index = 0; index < m_boards.size(); ++index) {
+        const Board before = m_boards.at(index);
+        if (before.number != boardNumber) {
+            continue;
+        }
+        Board after = before;
+        after.originX = left;
+        after.originY = top;
+        after.width = newWidth;
+        after.height = newHeight;
+        after.rows.clear();
+        for (int y = top; y <= bottom; ++y) {
+            after.rows.append(projectRows.at(index).at(y).sliced(left, newWidth));
+        }
+
+        if (!before.surfaceTiles.isEmpty()) {
+            const int oldSurfaceWidth = before.width * 2 + 1;
+            const int oldSurfaceHeight = before.height * 2 + 1;
+            const int newSurfaceWidth = newWidth * 2 + 1;
+            const int newSurfaceHeight = newHeight * 2 + 1;
+            QStringList remapped(newSurfaceWidth * newSurfaceHeight, QString{});
+            const int offsetX = (before.originX - left) * 2;
+            const int offsetY = (before.originY - top) * 2;
+            for (int y = 0; y < oldSurfaceHeight; ++y) {
+                for (int x = 0; x < oldSurfaceWidth; ++x) {
+                    const int destinationX = x + offsetX;
+                    const int destinationY = y + offsetY;
+                    if (destinationX >= 0 && destinationX < newSurfaceWidth
+                        && destinationY >= 0 && destinationY < newSurfaceHeight) {
+                        remapped[destinationY * newSurfaceWidth + destinationX]
+                            = before.surfaceTiles.value(y * oldSurfaceWidth + x);
+                    }
+                }
+            }
+            after.surfaceTiles = remapped;
+        }
+        recount(&after);
+        if (!(before == after)) {
+            m_undoStack.push(new BoardEditCommand(
+                this,
+                index,
+                before,
+                after,
+                QStringLiteral("Edit project hole grid")));
+        }
+    }
+    m_undoStack.endMacro();
+    return true;
+}
+
+
+bool BoardCatalogModel::setSurfaceTile(
+    int boardIndex,
+    int x,
+    int y,
+    const QString &tileSetId,
+    const QString &tileId)
+{
+    return setSurfaceTiles(
+        boardIndex,
+        tileSetId,
+        QVariantList{QVariantMap{
+            {QStringLiteral("x"), x},
+            {QStringLiteral("y"), y},
+            {QStringLiteral("tileId"), tileId},
+        }});
+}
+
+
+bool BoardCatalogModel::setSurfaceTiles(
+    int boardIndex,
+    const QString &tileSetId,
+    const QVariantList &placements)
+{
+    if (boardIndex < 0 || boardIndex >= m_boards.size()) {
+        setError(QStringLiteral("Board index is outside the catalog"));
+        return false;
+    }
+    if (placements.isEmpty()) {
+        return true;
+    }
+    static const QRegularExpression identifierPattern(
+        QStringLiteral("^[a-z0-9]+(?:-[a-z0-9]+)*$"));
+    if (!identifierPattern.match(tileSetId).hasMatch()) {
+        setError(QStringLiteral("Tile-set ID is not a valid asset identifier"));
+        return false;
+    }
+    QList<QVariantMap> normalized;
+    normalized.reserve(placements.size());
+    bool paintsTile = false;
+    for (const QVariant &value : placements) {
+        const QVariantMap placement = value.toMap();
+        if (!placement.contains(QStringLiteral("x"))
+            || !placement.contains(QStringLiteral("y"))
+            || !placement.contains(QStringLiteral("tileId"))) {
+            setError(QStringLiteral("Surface placement is missing x, y, or tileId"));
+            return false;
+        }
+        const QString tileId = placement.value(QStringLiteral("tileId")).toString();
+        if (!tileId.isEmpty() && !identifierPattern.match(tileId).hasMatch()) {
+            setError(QStringLiteral("Tile ID is not a valid asset identifier"));
+            return false;
+        }
+        paintsTile = paintsTile || !tileId.isEmpty();
+        normalized.append(placement);
+    }
+
+    const int boardNumber = m_boards.at(boardIndex).number;
+    for (const Board &board : m_boards) {
+        if (board.number != boardNumber) {
+            continue;
+        }
+        const int surfaceWidth = board.width * 2 + 1;
+        const int surfaceHeight = board.height * 2 + 1;
+        for (const QVariantMap &placement : normalized) {
+            const int x = placement.value(QStringLiteral("x")).toInt();
+            const int y = placement.value(QStringLiteral("y")).toInt();
+            if (x < 0 || x >= surfaceWidth || y < 0 || y >= surfaceHeight) {
+                setError(QStringLiteral("Surface coordinate is outside a difficulty variant"));
+                return false;
+            }
+        }
+    }
+
+    setError({});
+    m_undoStack.beginMacro(
+        paintsTile
+            ? (normalized.size() == 1
+                ? QStringLiteral("Paint board surface tile")
+                : QStringLiteral("Stamp board surface tiles"))
+            : (normalized.size() == 1
+            ? QStringLiteral("Erase board surface tile")
+            : QStringLiteral("Erase board surface tiles")));
+    for (int index = 0; index < m_boards.size(); ++index) {
+        const Board before = m_boards.at(index);
+        if (before.number != boardNumber) {
+            continue;
+        }
+        Board after = before;
+        const int surfaceCellCount = (after.width * 2 + 1) * (after.height * 2 + 1);
+        if (after.surfaceTiles.size() != surfaceCellCount) {
+            after.surfaceTiles.clear();
+            after.surfaceTiles.reserve(surfaceCellCount);
+            for (int cell = 0; cell < surfaceCellCount; ++cell) {
+                after.surfaceTiles.append(QString{});
+            }
+        }
+        after.tileSetId = tileSetId;
+        const int surfaceWidth = after.width * 2 + 1;
+        for (const QVariantMap &placement : normalized) {
+            const int x = placement.value(QStringLiteral("x")).toInt();
+            const int y = placement.value(QStringLiteral("y")).toInt();
+            after.surfaceTiles[y * surfaceWidth + x]
+                = placement.value(QStringLiteral("tileId")).toString();
+        }
+        if (std::all_of(
+                after.surfaceTiles.cbegin(),
+                after.surfaceTiles.cend(),
+                [](const QString &tileId) { return tileId.isEmpty(); })) {
+            after.tileSetId.clear();
+            after.surfaceTiles.clear();
+        }
+        if (!(before == after)) {
+            m_undoStack.push(new BoardEditCommand(
+                this,
+                index,
+                before,
+                after,
+                paintsTile
+                    ? QStringLiteral("Paint surface tiles")
+                    : QStringLiteral("Erase surface tiles")));
+        }
+    }
+    m_undoStack.endMacro();
+    return true;
+}
+
+
+void BoardCatalogModel::beginSurfacePaintStroke()
+{
+    if (m_surfacePaintStrokeActive) {
+        return;
+    }
+    m_surfacePaintStrokeActive = true;
+    m_undoStack.beginMacro(QStringLiteral("Paint board surface stroke"));
+}
+
+
+void BoardCatalogModel::endSurfacePaintStroke()
+{
+    if (!m_surfacePaintStrokeActive) {
+        return;
+    }
+    m_surfacePaintStrokeActive = false;
+    m_undoStack.endMacro();
+}
+
+
+bool BoardCatalogModel::clearSurfaceTiles(int boardIndex)
+{
+    if (boardIndex < 0 || boardIndex >= m_boards.size()) {
+        setError(QStringLiteral("Board index is outside the catalog"));
+        return false;
+    }
+    const int boardNumber = m_boards.at(boardIndex).number;
+    setError({});
+    m_undoStack.beginMacro(QStringLiteral("Clear board surface painting"));
+    for (int index = 0; index < m_boards.size(); ++index) {
+        const Board before = m_boards.at(index);
+        if (before.number != boardNumber
+            || (before.tileSetId.isEmpty() && before.surfaceTiles.isEmpty())) {
+            continue;
+        }
+        Board after = before;
+        after.tileSetId.clear();
+        after.surfaceTiles.clear();
+        m_undoStack.push(new BoardEditCommand(
+            this,
+            index,
+            before,
+            after,
+            QStringLiteral("Clear surface painting")));
+    }
+    m_undoStack.endMacro();
+    return true;
+}
+
+
+int BoardCatalogModel::duplicateBoardNumber(int boardIndex)
+{
+    if (boardIndex < 0 || boardIndex >= m_boards.size()) {
+        setError(QStringLiteral("Board index is outside the catalog"));
+        return -1;
+    }
+
+    QSet<int> usedNumbers;
+    for (const Board &board : m_boards) {
+        usedNumbers.insert(board.number);
+    }
+    int newNumber = 1;
+    while (newNumber <= 50 && usedNumbers.contains(newNumber)) {
+        ++newNumber;
+    }
+    if (newNumber > 50) {
+        setError(QStringLiteral("The catalog already uses all 50 board numbers"));
+        return -1;
+    }
+
+    const int sourceNumber = m_boards.at(boardIndex).number;
+    QList<Board> after = m_boards;
+    for (const Board &source : m_boards) {
+        if (source.number != sourceNumber) {
+            continue;
+        }
+        Board copy = source;
+        copy.number = newNumber;
+        const QChar prefix = copy.difficulty == QStringLiteral("novice")
+            ? u'N'
+            : copy.difficulty == QStringLiteral("expert") ? u'E' : u'B';
+        copy.id = QStringLiteral("%1%2")
+                      .arg(prefix)
+                      .arg(newNumber, 2, 10, QLatin1Char('0'));
+        after.append(copy);
+    }
+
+    const auto difficultyOrder = [](const QString &difficulty) {
+        if (difficulty == QStringLiteral("beginner")) {
+            return 0;
+        }
+        if (difficulty == QStringLiteral("novice")) {
+            return 1;
+        }
+        return 2;
+    };
+    std::stable_sort(
+        after.begin(),
+        after.end(),
+        [&](const Board &left, const Board &right) {
+            const int leftOrder = difficultyOrder(left.difficulty);
+            const int rightOrder = difficultyOrder(right.difficulty);
+            return leftOrder == rightOrder
+                ? left.number < right.number
+                : leftOrder < rightOrder;
+        });
+
+    int newPrimaryIndex = -1;
+    for (int index = 0; index < after.size(); ++index) {
+        if (after.at(index).number == newNumber
+            && (newPrimaryIndex < 0
+                || after.at(index).difficulty == QStringLiteral("beginner"))) {
+            newPrimaryIndex = index;
+        }
+    }
+
+    setError({});
+    m_undoStack.push(new CatalogEditCommand(
+        this,
+        m_boards,
+        after,
+        QStringLiteral("Duplicate board %1 as %2")
+            .arg(sourceNumber, 2, 10, QLatin1Char('0'))
+            .arg(newNumber, 2, 10, QLatin1Char('0'))));
+    return newPrimaryIndex;
+}
+
+
+bool BoardCatalogModel::removeBoardNumber(int boardIndex)
+{
+    if (boardIndex < 0 || boardIndex >= m_boards.size()) {
+        setError(QStringLiteral("Board index is outside the catalog"));
+        return false;
+    }
+
+    QSet<int> usedNumbers;
+    for (const Board &board : m_boards) {
+        usedNumbers.insert(board.number);
+    }
+    if (usedNumbers.size() <= 1) {
+        setError(QStringLiteral("A catalog must contain at least one board number"));
+        return false;
+    }
+
+    const int removedNumber = m_boards.at(boardIndex).number;
+    QList<Board> after;
+    after.reserve(m_boards.size());
+    for (const Board &board : m_boards) {
+        if (board.number != removedNumber) {
+            after.append(board);
+        }
+    }
+
+    setError({});
+    m_undoStack.push(new CatalogEditCommand(
+        this,
+        m_boards,
+        after,
+        QStringLiteral("Remove board %1")
+            .arg(removedNumber, 2, 10, QLatin1Char('0'))));
+    return true;
+}
+
+
 bool BoardCatalogModel::setBoardProperty(
     int boardIndex,
     const QString &property,
@@ -638,6 +1315,40 @@ bool BoardCatalogModel::setBoardProperty(
         }
         after.number = number;
         description = QStringLiteral("Change board number");
+    } else if (property == QStringLiteral("description")) {
+        const QString text = value.toString().trimmed().toUpper();
+        if (text.isEmpty() || text.size() > 29) {
+            setError(QStringLiteral("Description must contain 1 to 29 characters"));
+            return false;
+        }
+        for (const QChar character : text) {
+            if (character.unicode() < 32 || character.unicode() > 90) {
+                setError(QStringLiteral("Description must use uppercase TI characters"));
+                return false;
+            }
+        }
+        after.description = text;
+        description = QStringLiteral("Change board description");
+    } else if (property == QStringLiteral("background_id")) {
+        const QString backgroundId = value.toString().trimmed().toLower();
+        static const QRegularExpression backgroundPattern(
+            QStringLiteral("^[a-z0-9]+(?:-[a-z0-9]+)*$"));
+        if (!backgroundPattern.match(backgroundId).hasMatch()) {
+            setError(QStringLiteral("Background ID must be a lowercase asset identifier"));
+            return false;
+        }
+        after.backgroundId = backgroundId;
+        description = QStringLiteral("Change board background");
+    } else if (property == QStringLiteral("surface_id")) {
+        const QString surfaceId = value.toString().trimmed().toLower();
+        if (surfaceId != QStringLiteral("square")
+            && surfaceId != QStringLiteral("cross")
+            && surfaceId != QStringLiteral("triangle")) {
+            setError(QStringLiteral("Unknown board surface template"));
+            return false;
+        }
+        after.surfaceId = surfaceId;
+        description = QStringLiteral("Change board surface template");
     } else if (property == QStringLiteral("difficulty")) {
         const QString difficulty = value.toString().toLower();
         if (difficulty != QStringLiteral("beginner")
@@ -830,8 +1541,9 @@ bool BoardCatalogModel::padBoard(int boardIndex, int amount)
     const Board &before = m_boards.at(boardIndex);
     const int newWidth = before.width + amount * 2;
     const int newHeight = before.height + amount * 2;
-    if (newWidth > 15 || newHeight > 15) {
-        setError(QStringLiteral("Padding would exceed the 15 by 15 board limit"));
+    if (newWidth > static_cast<int>(PB_MAX_WIDTH)
+        || newHeight > static_cast<int>(PB_MAX_HEIGHT)) {
+        setError(QStringLiteral("Padding would exceed the project grid limits"));
         return false;
     }
 
@@ -855,8 +1567,9 @@ bool BoardCatalogModel::resizeBoard(int boardIndex, int width, int height)
         setError(QStringLiteral("Board index is outside the catalog"));
         return false;
     }
-    if (width < 1 || width > 15 || height < 1 || height > 15) {
-        setError(QStringLiteral("Board dimensions must be between 1 and 15"));
+    if (width < 1 || width > static_cast<int>(PB_MAX_WIDTH)
+        || height < 1 || height > static_cast<int>(PB_MAX_HEIGHT)) {
+        setError(QStringLiteral("Board dimensions exceed the project grid limits"));
         return false;
     }
 
@@ -990,6 +1703,26 @@ bool BoardCatalogModel::saveAs(const QString &path)
         QJsonObject object;
         object.insert(QStringLiteral("id"), board.id);
         object.insert(QStringLiteral("number"), board.number);
+        object.insert(
+            QStringLiteral("origin"),
+            QJsonArray{board.originX, board.originY});
+        object.insert(QStringLiteral("description"), board.description);
+        object.insert(QStringLiteral("background_id"), board.backgroundId);
+        object.insert(QStringLiteral("surface_id"), board.surfaceId);
+        if (!board.surfaceTiles.isEmpty()) {
+            QJsonArray surfaceRows;
+            const int surfaceWidth = board.width * 2 + 1;
+            const int surfaceHeight = board.height * 2 + 1;
+            for (int y = 0; y < surfaceHeight; ++y) {
+                QJsonArray surfaceRow;
+                for (int x = 0; x < surfaceWidth; ++x) {
+                    surfaceRow.append(board.surfaceTiles.value(y * surfaceWidth + x));
+                }
+                surfaceRows.append(surfaceRow);
+            }
+            object.insert(QStringLiteral("tile_set_id"), board.tileSetId);
+            object.insert(QStringLiteral("surface_tiles"), surfaceRows);
+        }
         object.insert(QStringLiteral("difficulty"), board.difficulty);
         object.insert(QStringLiteral("axes"), axes);
         object.insert(QStringLiteral("par_seconds"), board.parSeconds);
@@ -1000,6 +1733,12 @@ bool BoardCatalogModel::saveAs(const QString &path)
     }
     QJsonObject root;
     root.insert(QStringLiteral("format_version"), 1);
+    root.insert(
+        QStringLiteral("grid"),
+        QJsonObject{
+            {QStringLiteral("width"), m_projectWidth},
+            {QStringLiteral("height"), m_projectHeight},
+        });
     root.insert(QStringLiteral("boards"), boards);
 
     QSaveFile destination(path);
@@ -1041,6 +1780,7 @@ void BoardCatalogModel::clearWithError(const QString &path, const QString &messa
     emit sourcePathChanged();
     emit errorStringChanged();
     emit validChanged();
+    emit usedSurfaceTileIdsChanged();
 }
 
 
@@ -1056,6 +1796,21 @@ void BoardCatalogModel::applyBoard(int index, const Board &board)
     const QModelIndex changed = this->index(index, 0);
     emit dataChanged(changed, changed);
     emit boardChanged(index);
+    emit usedSurfaceTileIdsChanged();
+}
+
+
+void BoardCatalogModel::applyCatalog(const QList<Board> &boards)
+{
+    beginResetModel();
+    m_boards = boards;
+    endResetModel();
+    ++m_revision;
+    invalidateAnalysis();
+    rebuildIssues();
+    emit countChanged();
+    emit usedSurfaceTileIdsChanged();
+    emit catalogStructureChanged();
 }
 
 
@@ -1155,6 +1910,91 @@ void BoardCatalogModel::rebuildIssues()
                 QStringLiteral("Board ID is duplicated in this catalog."),
                 QStringLiteral("id"));
         }
+        if (board.description.isEmpty() || board.description.size() > 29) {
+            addIssue(
+                QStringLiteral("error"),
+                QStringLiteral("description_length"),
+                board,
+                QStringLiteral("Description must contain 1 to 29 characters."),
+                QStringLiteral("description"));
+        }
+        const bool invalidDescriptionCharacter = std::any_of(
+            board.description.cbegin(),
+            board.description.cend(),
+            [](const QChar character) {
+                return character.unicode() < 32 || character.unicode() > 90;
+            });
+        if (invalidDescriptionCharacter) {
+            addIssue(
+                QStringLiteral("error"),
+                QStringLiteral("description_charset"),
+                board,
+                QStringLiteral("Description must use uppercase TI characters."),
+                QStringLiteral("description"));
+        }
+        static const QRegularExpression backgroundPattern(
+            QStringLiteral("^[a-z0-9]+(?:-[a-z0-9]+)*$"));
+        if (!backgroundPattern.match(board.backgroundId).hasMatch()) {
+            addIssue(
+                QStringLiteral("error"),
+                QStringLiteral("background_id"),
+                board,
+                QStringLiteral("Background ID is not a valid asset identifier."),
+                QStringLiteral("background_id"));
+        }
+        if (board.surfaceId != QStringLiteral("square")
+            && board.surfaceId != QStringLiteral("cross")
+            && board.surfaceId != QStringLiteral("triangle")) {
+            addIssue(
+                QStringLiteral("error"),
+                QStringLiteral("surface_id"),
+                board,
+                QStringLiteral("Surface template must be square, cross, or triangle."),
+                QStringLiteral("surface_id"));
+        }
+        const bool hasTileSet = !board.tileSetId.isEmpty();
+        const bool hasSurfaceTiles = !board.surfaceTiles.isEmpty();
+        if (hasTileSet != hasSurfaceTiles) {
+            addIssue(
+                QStringLiteral("error"),
+                QStringLiteral("surface_paint_pair"),
+                board,
+                QStringLiteral("Surface painting requires both tile_set_id and surface_tiles."),
+                QStringLiteral("surface_tiles"));
+        }
+        if (hasTileSet && !backgroundPattern.match(board.tileSetId).hasMatch()) {
+            addIssue(
+                QStringLiteral("error"),
+                QStringLiteral("tile_set_id"),
+                board,
+                QStringLiteral("Tile-set ID is not a valid asset identifier."),
+                QStringLiteral("tile_set_id"));
+        }
+        if (hasSurfaceTiles) {
+            const int expectedSurfaceCells = (board.width * 2 + 1) * (board.height * 2 + 1);
+            if (board.surfaceTiles.size() != expectedSurfaceCells) {
+                addIssue(
+                    QStringLiteral("error"),
+                    QStringLiteral("surface_tile_dimensions"),
+                    board,
+                    QStringLiteral("Surface painting does not match the board dimensions."),
+                    QStringLiteral("surface_tiles"));
+            }
+            const bool invalidTileId = std::any_of(
+                board.surfaceTiles.cbegin(),
+                board.surfaceTiles.cend(),
+                [](const QString &tileId) {
+                    return !tileId.isEmpty() && !backgroundPattern.match(tileId).hasMatch();
+                });
+            if (invalidTileId) {
+                addIssue(
+                    QStringLiteral("error"),
+                    QStringLiteral("surface_tile_id"),
+                    board,
+                    QStringLiteral("Surface painting contains an invalid tile ID."),
+                    QStringLiteral("surface_tiles"));
+            }
+        }
         if (board.parSeconds < 1 || board.parSeconds > 65535) {
             addIssue(
                 QStringLiteral("error"),
@@ -1171,13 +2011,68 @@ void BoardCatalogModel::rebuildIssues()
                 QStringLiteral("Base points must be between 1 and 65535."),
                 QStringLiteral("base_points"));
         }
-        if (board.holes == 0 || board.pegs < 2 || board.pegs > board.holes) {
+        if (board.holes == 0 || board.pegs < 2 || board.pegs > board.holes
+            || board.holes > 255 || board.pegs > 255) {
             addIssue(
                 QStringLiteral("error"),
                 QStringLiteral("peg_counts"),
                 board,
-                QStringLiteral("A board needs at least two pegs contained by its holes."),
+                QStringLiteral("A board needs 1–255 holes and 2–255 pegs contained by those holes."),
                 QStringLiteral("rows"));
+        }
+
+        if (board.originX < 0 || board.originY < 0
+            || board.originX + board.width > m_projectWidth
+            || board.originY + board.height > m_projectHeight) {
+            addIssue(
+                QStringLiteral("error"),
+                QStringLiteral("project_grid_bounds"),
+                board,
+                QStringLiteral("The hole shape extends outside the project grid."),
+                QStringLiteral("origin"));
+        }
+
+        if (board.holes > 1) {
+            QSet<int> holes;
+            for (int y = 0; y < board.height; ++y) {
+                for (int x = 0; x < board.width; ++x) {
+                    if (board.rows.at(y).at(x) != u' ') {
+                        holes.insert(y * board.width + x);
+                    }
+                }
+            }
+            QSet<int> visited;
+            QList<int> pending{*holes.cbegin()};
+            while (!pending.isEmpty()) {
+                const int cell = pending.takeLast();
+                if (visited.contains(cell)) {
+                    continue;
+                }
+                visited.insert(cell);
+                const int x = cell % board.width;
+                const int y = cell / board.width;
+                for (int dy = -1; dy <= 1; ++dy) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        if ((dx == 0 && dy == 0)
+                            || x + dx < 0 || x + dx >= board.width
+                            || y + dy < 0 || y + dy >= board.height) {
+                            continue;
+                        }
+                        const int neighbor = (y + dy) * board.width + x + dx;
+                        if (holes.contains(neighbor) && !visited.contains(neighbor)) {
+                            pending.append(neighbor);
+                        }
+                    }
+                }
+            }
+            if (visited.size() != holes.size()) {
+                addIssue(
+                    QStringLiteral("error"),
+                    QStringLiteral("disconnected_holes"),
+                    board,
+                    QStringLiteral("Every hole must touch the connected board shape."),
+                    QStringLiteral("rows"));
+            }
         }
 
         if (legalMovesForBoard(board).isEmpty()) {
@@ -1198,6 +2093,59 @@ void BoardCatalogModel::rebuildIssues()
                 board,
                 QStringLiteral("Doubled logical bounds exceed the TI 32x24 screen."),
                 QStringLiteral("rows"));
+        }
+    }
+
+    QHash<int, Board> firstVariantByNumber;
+    for (const Board &board : m_boards) {
+        if (!firstVariantByNumber.contains(board.number)) {
+            firstVariantByNumber.insert(board.number, board);
+            continue;
+        }
+        const Board &reference = firstVariantByNumber.value(board.number);
+        QStringList referenceMask;
+        QStringList boardMask;
+        for (const QString &row : reference.rows) {
+            QString mask = row;
+            for (qsizetype index = 0; index < mask.size(); ++index) {
+                if (mask.at(index) != u' ') {
+                    mask[index] = u'.';
+                }
+            }
+            referenceMask.append(mask);
+        }
+        for (const QString &row : board.rows) {
+            QString mask = row;
+            for (qsizetype index = 0; index < mask.size(); ++index) {
+                if (mask.at(index) != u' ') {
+                    mask[index] = u'.';
+                }
+            }
+            boardMask.append(mask);
+        }
+        if (boardMask != referenceMask) {
+            addIssue(
+                QStringLiteral("error"),
+                QStringLiteral("variant_geometry"),
+                board,
+                QStringLiteral("Difficulty variants for one board number must share a hole mask."),
+                QStringLiteral("rows"));
+        }
+        if (board.description != reference.description
+            || board.backgroundId != reference.backgroundId
+            || board.surfaceId != reference.surfaceId
+            || board.tileSetId != reference.tileSetId
+            || board.surfaceTiles != reference.surfaceTiles
+            || board.originX != reference.originX
+            || board.originY != reference.originY
+            || board.axes != reference.axes
+            || board.twoPlayer != reference.twoPlayer) {
+            addIssue(
+                QStringLiteral("error"),
+                QStringLiteral("variant_metadata"),
+                board,
+                QStringLiteral("Difficulty variants for one board number must share description, background, surface painting, axes, and approval."),
+                QStringLiteral("number"));
         }
     }
 
@@ -1225,6 +2173,7 @@ void BoardCatalogModel::rebuildIssues()
     m_errorCount = errorCount;
     m_warningCount = warningCount;
     emit issuesChanged();
+    emit boardSummariesChanged();
 }
 
 
@@ -1475,6 +2424,15 @@ QVariantMap BoardCatalogModel::toVariantMap(const Board &board)
     return {
         {QStringLiteral("id"), board.id},
         {QStringLiteral("number"), board.number},
+        {QStringLiteral("description"), board.description},
+        {QStringLiteral("backgroundId"), board.backgroundId},
+        {QStringLiteral("surfaceId"), board.surfaceId},
+        {QStringLiteral("tileSetId"), board.tileSetId},
+        {QStringLiteral("surfaceWidth"), board.width * 2 + 1},
+        {QStringLiteral("surfaceHeight"), board.height * 2 + 1},
+        {QStringLiteral("surfaceTiles"), board.surfaceTiles},
+        {QStringLiteral("originX"), board.originX},
+        {QStringLiteral("originY"), board.originY},
         {QStringLiteral("difficulty"), board.difficulty},
         {QStringLiteral("width"), board.width},
         {QStringLiteral("height"), board.height},

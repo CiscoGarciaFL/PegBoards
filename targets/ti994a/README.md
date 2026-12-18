@@ -18,11 +18,11 @@ Git.
 HUD layouts, capacity limits, RetroVDP asset formats, and compiler strategy
 consumed by the board designer.
 
-`skins/classic.json` is the first board-skin contract. Its active surface is
-deliberately marked `placeholder`: the designer generates a solid fill and
-crude one-bit 90/45-degree edges while the richer RetroVDP pattern set is being
-developed. The manifest also records the aligned square, triangle, and cross
-TIAI/TIAK instances as hashed reference art.
+`skins/classic.json` is the first board-skin contract. The designer and
+cartridge use the aligned square, triangle, and cross TIAI/TIAK instances as
+the native wood-texture sources. The designer center-crops their exact tiles
+through the dynamic board mask; the cartridge embeds a compact 2×2 native tile
+sample for each surface and repeats it through the same mask.
 
 The cartridge build runs `tools/build_board_skin_previews.py` to regenerate
 pixel-exact PNG views of those native instances. Their output dimensions are

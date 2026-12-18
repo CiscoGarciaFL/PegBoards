@@ -6,7 +6,8 @@ machine-specific tile numbers.
 
 ## Logical grid
 
-Every board has a rectangular logical grid up to 15 by 15 cells. A cell is
+Every board is authored on the project's 32 by 18 logical grid. Its runtime
+record stores the compact occupied bounds, up to 32 by 18 cells. A cell is
 either not part of the board, an empty hole, or a hole containing a peg.
 
 The renderer places neighboring logical holes two character cells apart:

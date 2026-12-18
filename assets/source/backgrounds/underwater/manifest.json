@@ -1,0 +1,47 @@
+{
+  "format_version": 1,
+  "collection_id": "underwater.first-five",
+  "generation_method": "OpenAI built-in image generation",
+  "master_resolution": [1024, 576],
+  "preview_resolution": [256, 144],
+  "preview_palette": "adaptive 16-color concept preview; not TMS9918A-constrained",
+  "shared_prompt": {
+    "use_case": "stylized-concept",
+    "asset_type": "Peg Boards game background",
+    "style": "polished low-color-friendly 2D illustration with controlled color families, broad shapes, crisp silhouettes, and subtle hand-painted texture; preserve useful shading for RetroVDP Studio",
+    "composition": "16:9 establishing view with a quiet, lower-contrast gameplay-safe center and stronger scenery around the outer third",
+    "constraints": "no text, UI, pegs, game board, logos, watermark, frame, or border; avoid fine noise, busy central detail, photographic gradients, and muddy near-black areas"
+  },
+  "assets": [
+    {
+      "id": "underwater-01-coral-reef",
+      "concept": "Coral reef with tropical fish",
+      "master": "masters/underwater-01-coral-reef-1024x576.png",
+      "preview": "previews/adaptive16/underwater-01-coral-reef-256x144-adaptive16.png"
+    },
+    {
+      "id": "underwater-02-deep-sea-bioluminescence",
+      "concept": "Deep-sea bioluminescent creatures",
+      "master": "masters/underwater-02-deep-sea-bioluminescence-1024x576.png",
+      "preview": "previews/adaptive16/underwater-02-deep-sea-bioluminescence-256x144-adaptive16.png"
+    },
+    {
+      "id": "underwater-03-kelp-forest",
+      "concept": "Kelp forest with filtered sunlight",
+      "master": "masters/underwater-03-kelp-forest-1024x576.png",
+      "preview": "previews/adaptive16/underwater-03-kelp-forest-256x144-adaptive16.png"
+    },
+    {
+      "id": "underwater-04-arctic-ice",
+      "concept": "Arctic underwater ice formations",
+      "master": "masters/underwater-04-arctic-ice-1024x576.png",
+      "preview": "previews/adaptive16/underwater-04-arctic-ice-256x144-adaptive16.png"
+    },
+    {
+      "id": "underwater-05-sunken-shipwreck",
+      "concept": "Sunken shipwreck scene",
+      "master": "masters/underwater-05-sunken-shipwreck-1024x576.png",
+      "preview": "previews/adaptive16/underwater-05-sunken-shipwreck-256x144-adaptive16.png"
+    }
+  ]
+}

@@ -26,6 +26,7 @@ MNPLAY EQU  >83DE
 DIFFIC EQU  >8386
 PLAYRS EQU  >8388
 JOYOLD EQU  >838C
+BOARDN EQU  >8370
 
 VDPWD  EQU  >8C00
 VDPWA  EQU  >8C02
@@ -189,6 +190,7 @@ PLYGAME
        MOV  R0,@MNJOY
        BL   @StopSong
        BL   @MUTE
+       CLR  @BOARDN
 * Preserve the final joystick level so a held menu action is not seen as a
 * new gameplay edge after VGMComp2 releases its overlapping scratch area.
        MOV  @MNJOY,@JOYOLD

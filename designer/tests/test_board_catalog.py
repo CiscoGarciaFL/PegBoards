@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import copy
 import re
 import sys
 import unittest
@@ -17,16 +18,25 @@ import build_gameplay  # noqa: E402
 CATALOG_PATH = ROOT / "boards" / "boards.json"
 SCHEMA_PATH = ROOT / "boards" / "boards.schema.json"
 GOLDEN_PATH = ROOT / "designer" / "tests" / "golden" / "board_records_v1.json"
+SOURCE_PROJECT_PATH = ROOT / "targets" / "ti994a" / "skins" / "board-sources.json"
 
 REQUIRED_BOARD_FIELDS = {
     "id",
     "number",
+    "origin",
+    "description",
+    "background_id",
+    "surface_id",
     "difficulty",
     "axes",
     "par_seconds",
     "base_points",
     "two_player",
     "rows",
+}
+OPTIONAL_BOARD_FIELDS = {
+    "tile_set_id",
+    "surface_tiles",
 }
 DIFFICULTY_PREFIX = {
     "beginner": "B",
@@ -57,13 +67,15 @@ class BoardCatalogContractTests(unittest.TestCase):
         self.assertEqual(self.golden["format_version"], 1)
 
     def test_catalog_matches_the_v1_authoring_contract(self) -> None:
-        self.assertEqual(set(self.catalog), {"format_version", "boards"})
+        self.assertEqual(set(self.catalog), {"format_version", "grid", "boards"})
+        self.assertEqual(self.catalog["grid"], {"width": 32, "height": 18})
         boards = self.catalog["boards"]
         self.assertIsInstance(boards, list)
         self.assertGreater(len(boards), 0)
 
         known_ids: set[str] = set()
         known_numbers: set[tuple[str, int]] = set()
+        variants_by_number: dict[int, list[dict[str, object]]] = {}
         for board in boards:
             self.assertEqual(set(board), REQUIRED_BOARD_FIELDS)
 
@@ -78,9 +90,17 @@ class BoardCatalogContractTests(unittest.TestCase):
             self.assertNotIn((difficulty, number), known_numbers)
             known_ids.add(board_id)
             known_numbers.add((difficulty, number))
+            variants_by_number.setdefault(number, []).append(board)
 
             self.assertIs(type(number), int)
             self.assertIn(number, range(1, 256))
+            self.assertEqual(len(board["origin"]), 2)
+            self.assertTrue(all(type(value) is int and value >= 0 for value in board["origin"]))
+            self.assertIsInstance(board["description"], str)
+            self.assertIn(len(board["description"]), range(1, 30))
+            self.assertTrue(all(32 <= ord(character) <= 90 for character in board["description"]))
+            self.assertRegex(board["background_id"], r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+            self.assertIn(board["surface_id"], {"square", "cross", "triangle"})
             self.assertIs(type(board["par_seconds"]), int)
             self.assertIn(board["par_seconds"], range(1, 65536))
             self.assertIs(type(board["base_points"]), int)
@@ -94,15 +114,42 @@ class BoardCatalogContractTests(unittest.TestCase):
             self.assertTrue(set(axes).issubset(build_gameplay.AXIS_BITS))
 
             rows = board["rows"]
-            self.assertIn(len(rows), range(1, 16))
-            self.assertIn(len(rows[0]), range(1, 16))
+            self.assertIn(len(rows), range(1, 19))
+            self.assertIn(len(rows[0]), range(1, 33))
             self.assertTrue(all(len(row) == len(rows[0]) for row in rows))
             self.assertTrue(all(re.fullmatch(r"[ O.]+", row) for row in rows))
+
+        self.assertTrue(all(len(variants) == 3 for variants in variants_by_number.values()))
+        for variants in variants_by_number.values():
+            self.assertEqual(
+                {variant["difficulty"] for variant in variants},
+                set(DIFFICULTY_PREFIX),
+            )
+            reference = variants[0]
+            reference_mask = [
+                "".join(" " if cell == " " else "." for cell in row)
+                for row in reference["rows"]
+            ]
+            for variant in variants[1:]:
+                self.assertEqual(
+                    [
+                        "".join(" " if cell == " " else "." for cell in row)
+                        for row in variant["rows"]
+                    ],
+                    reference_mask,
+                )
+                for field in (
+                    "origin", "description", "background_id", "surface_id", "axes", "two_player",
+                ):
+                    self.assertEqual(variant[field], reference[field])
 
     def test_schema_board_properties_track_the_authoring_contract(self) -> None:
         board_schema = self.schema["$defs"]["board"]
         self.assertEqual(set(board_schema["required"]), REQUIRED_BOARD_FIELDS)
-        self.assertEqual(set(board_schema["properties"]), REQUIRED_BOARD_FIELDS)
+        self.assertEqual(
+            set(board_schema["properties"]),
+            REQUIRED_BOARD_FIELDS | OPTIONAL_BOARD_FIELDS,
+        )
 
     def test_runtime_records_match_the_v1_golden_bytes(self) -> None:
         expected = {
@@ -124,6 +171,37 @@ class BoardCatalogContractTests(unittest.TestCase):
         combined = b"".join(actual_records)
         self.assertEqual(combined, bytes.fromhex(self.golden["combined_hex"]))
         self.assertEqual(len(combined), self.golden["combined_bytes"])
+
+    def test_three_source_project_compiles_a_deduplicated_atlas(self) -> None:
+        source_project = load_json(SOURCE_PROJECT_PATH)
+        self.assertEqual(source_project["format_version"], 1)
+        self.assertEqual(
+            [source["id"] for source in source_project["sources"]],
+            ["square", "cross", "triangle"],
+        )
+
+        atlas, surface_maps, report = build_gameplay.compile_surface_assets(
+            self.catalog["boards"]
+        )
+        self.assertEqual(report["source_count"], 3)
+        self.assertEqual(report["referenced_labels"], 12)
+        self.assertEqual(report["unique_pattern_color_tiles"], 12)
+        self.assertEqual(len(atlas), 12 * 16)
+        self.assertEqual(surface_maps, {})
+
+        painted = copy.deepcopy(self.catalog["boards"])
+        for board in painted:
+            if board["number"] != 1:
+                continue
+            width = len(board["rows"][0]) * 2 + 1
+            height = len(board["rows"]) * 2 + 1
+            board["tile_set_id"] = "ti99-board-sources-v1"
+            board["surface_tiles"] = [["" for _ in range(width)] for _ in range(height)]
+            board["surface_tiles"][0][0] = "square-r00-c00"
+        _, surface_maps, report = build_gameplay.compile_surface_assets(painted)
+        self.assertEqual(report["painted_board_numbers"], [1])
+        self.assertEqual(len(surface_maps[1]), 9 * 7)
+        self.assertNotEqual(surface_maps[1][0], 0)
 
 
 if __name__ == "__main__":

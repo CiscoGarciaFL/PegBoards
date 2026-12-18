@@ -8,10 +8,10 @@ extern "C" {
 #endif
 
 #define PB_BOARD_HEADER_BYTES 12u
-#define PB_MAX_WIDTH 15u
-#define PB_MAX_HEIGHT 15u
-#define PB_MAX_CELLS 225u
-#define PB_MAX_PLANE_BYTES 29u
+#define PB_MAX_WIDTH 32u
+#define PB_MAX_HEIGHT 18u
+#define PB_MAX_CELLS 576u
+#define PB_MAX_PLANE_BYTES 72u
 
 #define PB_AXIS_HORIZONTAL 0x01u
 #define PB_AXIS_VERTICAL 0x02u

@@ -38,29 +38,33 @@ assembly:
   action that returns to the attract sequence.
 - A key/fire-gated board briefing with separate yellow identity/difficulty and
   red statistics windows, followed by the correct one-player or Player 1 HUD.
-- Three solver-validated prototype boards: orthogonal, diagonal-only, and
-  mixed-axis.
+- Three numbered board geometries, each with solver-validated Beginner,
+  Novice, and Expert starting-peg variants.
 - A playable one-player board loop backed by the generated compact record:
   mutable peg state, movable-peg navigation, eight-direction jump validation,
-  jump application, peg removal, and solved/stuck detection.
-- Result actions for retrying the board, starting it again as the current
-  difficulty's next-board placeholder, or returning to the title screen.
+  jump application, peg removal, a live elapsed timer, +10 scoring per removed
+  peg, and solved/stuck detection.
+- A compact shadowed two-row HUD above the centered 32×18 background, plus
+  square/cross/triangle wood textures taken directly from the authored TI
+  Artist board templates.
+- Result actions for retrying the board, advancing to the next numbered board
+  at the current difficulty, or returning to the title screen.
 
 The board designer and cartridge share `boards/boards.json` as their handoff.
-Saving an edited prototype and rebuilding the cartridge regenerates its binary
-record, briefing ID/counts/par, HUD metadata, and score ceiling. The current TI
-rotation intentionally accepts one board per difficulty; cartridge board
-selection is the next catalog-expansion step.
+Each number owns its geometry, description, background, and surface template; its B/N/E records
+provide difficulty-specific starting pegs, par, and score. Saving the catalog
+and rebuilding regenerates all rotation descriptors, gameplay records,
+briefing/HUD metadata, and background-bank assignments.
 
-The cartridge is a conventional 64 KiB `paged378` image. The full title is 12
+The cartridge is a conventional 256 KiB `paged378` image. The full title is 12
 KiB by itself, so it cannot fit in the TI cartridge's 8 KiB CPU window without
-paging. Seven banks are currently used; one erased bank pads the image to the
-physical eight-bank ROM size expected by 378 hardware and emulators. Bank 4
-contains the attract controller, Tursi's public-domain VGMComp2 TI player,
+paging. Banks 0–6 contain the resident game, title, splash, attract controller,
+and menu. Bank 4 contains Tursi's public-domain VGMComp2 TI player,
 title song, and publisher-logo effect tables. Bank 5 contains the compact
 scrolling-board rows. Bank 6 contains the setup-menu controller, a second
-VGMComp2 player instance, and the menu song, leaving one complete bank for
-later music or game data.
+VGMComp2 player instance, and the menu song. Starting at bank 8, every 32×18
+background receives one uncompressed pattern bank and one uncompressed color
+bank. Unused banks pad the physical image to 32 banks.
 
 The reusable integration lessons from the title-music and attract-mode work
 are recorded in [TI-99/4A VGMComp2 and attract-mode engineering notes](docs/TI99_VGMCOMP2_AND_ATTRACT_NOTES.md).
@@ -90,13 +94,15 @@ value; the rebuild canonicalizes every non-black BMP pixel to a one bit.
 
 Outputs:
 
-- `targets/ti994a/build/pegboards8.bin` — 64 KiB Classic99-compatible 378 image. The trailing
-  `8` selects the non-inverted 378 layout.
+- `targets/ti994a/build/pegboards32.bin` — 256 KiB Classic99-compatible
+  `paged378` image.
 - `targets/ti994a/build/pegboards.rpk` — MAME `paged378` cartridge.
 - `targets/ti994a/build/asset_manifest.json` — decoded dimensions, placements, actual logo
   pixel-row bounds, palette choices, and per-VBlank write budgets.
 - `targets/ti994a/build/board_manifest.json` — encoded board sizes and solver-validation
   results.
+- `targets/ti994a/build/background_manifest.json` — centered screen placement
+  and raw pattern/color bank assignments.
 
 Run the board-format contract and golden-record tests with:
 

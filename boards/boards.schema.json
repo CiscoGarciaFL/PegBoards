@@ -10,6 +10,15 @@
     "format_version": {
       "const": 1
     },
+    "grid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": {"type": "integer", "minimum": 1, "maximum": 64},
+        "height": {"type": "integer", "minimum": 1, "maximum": 64}
+      }
+    },
     "boards": {
       "type": "array",
       "minItems": 1,
@@ -22,9 +31,17 @@
     "board": {
       "type": "object",
       "additionalProperties": false,
+      "dependentRequired": {
+        "tile_set_id": ["surface_tiles"],
+        "surface_tiles": ["tile_set_id"]
+      },
       "required": [
         "id",
         "number",
+        "origin",
+        "description",
+        "background_id",
+        "surface_id",
         "difficulty",
         "axes",
         "par_seconds",
@@ -41,6 +58,49 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 255
+        },
+        "origin": {
+          "description": "Top-left location of the compact hole geometry on the target-independent project grid.",
+          "type": "array",
+          "prefixItems": [
+            {"type": "integer", "minimum": 0},
+            {"type": "integer", "minimum": 0}
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 29,
+          "pattern": "^[ -Z]+$"
+        },
+        "background_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "surface_id": {
+          "type": "string",
+          "enum": ["square", "cross", "triangle"]
+        },
+        "tile_set_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "surface_tiles": {
+          "description": "Designer-authored TI tile IDs on the doubled board surface grid. Exact dimensions are validated by the designer.",
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 31,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 31,
+            "items": {
+              "type": "string",
+              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$"
+            }
+          }
         },
         "difficulty": {
           "type": "string",
@@ -77,11 +137,11 @@
         "rows": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 15,
+          "maxItems": 18,
           "items": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 15,
+            "maxLength": 32,
             "pattern": "^[ O.]+$"
           }
         }

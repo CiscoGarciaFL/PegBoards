@@ -62,6 +62,14 @@ BLINK  EQU  >83DE          * idle animation counter; GPL workspace starts >83E0
 MNJOY  EQU  >83DA
 MNDIFF EQU  >83DC
 MNPLAY EQU  >83DE
+BOARDN EQU  >8370          * zero-based board slot in the selected rotation
+BOARDD EQU  >8360          * selected generated descriptor (outside BG copy code)
+TIMEFR EQU  >8362          * gameplay frame counter, 0-59
+TIMESE EQU  >8364          * elapsed whole seconds, capped at 99:59
+SCORE  EQU  >8366          * ten points for every removed peg
+STARTP EQU  >8368          * starting peg count for the HUD ratio
+SURFID EQU  >836A          * square/cross/triangle texture atlas index
+SURMAP EQU  >836C          * optional generated surface tile map pointer
 
 VDPWD  EQU  >8C00
 VDPWA  EQU  >8C02
@@ -317,38 +325,28 @@ BRIEF BL   @SCROFF
        BL   @CLEAR
        MOV  @DIFFIC,R0
        SLA  R0,1
-       MOV  R0,R1
-       MOV  @BDTAB(R1),@BOARDP
+       MOV  R0,R2
+       MOV  @BDTAB(R2),R1
+       MOV  @BOARDN,R0
+       SLA  R0,1
+       A    R0,R1
+       MOV  *R1,R8             * selected descriptor
+       MOV  R8,@BOARDD
+       MOV  *R8+,@BOARDP
+       MOV  *R8+,R10           * title
+       MOV  *R8+,R1            * difficulty
+       MOV  *R8+,R5            * holes
+       MOV  *R8+,R6            * pegs
+       MOV  *R8+,R7            * par
+       LI   R4,18
        MOV  @DIFFIC,R0
-       JEQ  BRBEG
-       DEC  R0
-       JEQ  BRNOV
-       LI   R8,BETIT
-       LI   R1,BEDIF
-       LI   R4,18
-       LI   R5,BEHOL
-       LI   R6,BEPEG
-       LI   R7,BEPAR
-       JMP  BRDRA
-BRBEG LI   R8,BBTIT
-       LI   R1,BBDIF
+       JNE  BRDRA
        LI   R4,20
-       LI   R5,BBHOL
-       LI   R6,BBPEG
-       LI   R7,BBPAR
-       JMP  BRDRA
-BRNOV LI   R8,BNTIT
-       LI   R1,BNDIF
-       LI   R4,18
-       LI   R5,BNHOL
-       LI   R6,BNPEG
-       LI   R7,BNPAR
 BRDRA MOV  R1,@TXTP2
        MOV  R5,@TXTP3
        MOV  R6,@TXTP4
        MOV  R7,@BOARDI
        MOV  R4,@STARTX
-       MOV  R8,R10             * PUTTXT uses R8; preserve the title pointer
        LI   R0,>0338
        MOV  R10,R1
        LI   R2,9
@@ -409,6 +407,23 @@ BRWAIT BL   @VSYNC
 
 BOARD BL   @SCROFF
        BL   @CLEAR
+       MOV  @BOARDD,R1
+       MOV  @26(R1),R5         * raw pattern bank selector
+       LI   R0,>0300           * center 18 rows at screen rows 3-20
+       BL   @LOADBG
+       MOV  @BOARDD,R1
+       MOV  @28(R1),R5         * raw color bank selector
+       LI   R0,>2300
+       BL   @LOADBG
+       MOV  @BOARDD,R1
+       MOV  @30(R1),@SURFID     * authored board-surface template
+       MOV  @32(R1),@SURMAP     * coordinate-painted surface map, or zero
+       CLR  @TIMEFR
+       CLR  @TIMESE
+       CLR  @SCORE
+       MOV  @BOARDP,R1
+       BL   @INITBD
+       MOV  @PEGNUM,@STARTP
        MOV  @PLAYRS,R0
        CI   R0,1
        JEQ  HUDONE
@@ -416,14 +431,17 @@ BOARD BL   @SCROFF
        JMP  HUDDON
 HUDONE
        BL   @HUDSGL
-HUDDON MOV  @BOARDP,R1
-       BL   @INITBD
+HUDDON BL   @DESCR
+       MOV  @BOARDP,R1
+       BL   @DRAWSUR
+       MOV  @BOARDP,R1
        BL   @DRAWBD
        BL   @FINDANY
        LI   R3,WHITEC
        BL   @DRAWCUR
        BL   @SCRON
 BOARDL BL   @VSYNC
+       BL   @TIMETK
        BL   @INPUT
        JNE  GMACTV
        BL   @IDLEPG
@@ -468,6 +486,9 @@ GMJUMP BL   @LEGAL
        JEQ  GMBAD
        BL   @CLEARAR
        BL   @APPLY
+       LI   R0,10
+       A    R0,@SCORE
+       BL   @HUDLIVE
        CLR  @GAMEMD
        MOV  @BOARDP,R1
        BL   @DRAWBD
@@ -532,10 +553,12 @@ GMRLOW
 GMNEXT
        CI   R0,KN
        JNE  GMNLOW
+       BL   @NEXTBD
        B    @BRIEF
 GMNLOW
        CI   R0,>6E
        JNE  GMQUP
+       BL   @NEXTBD
        B    @BRIEF
 GMQUP
        CI   R0,KQ
@@ -560,7 +583,8 @@ RSLGO  MOV  @GAMEMD,R0
        JEQ  RSLNEXT
        B    @GMQUIT
 RSLRETR B   @BOARD
-RSLNEXT B   @BRIEF
+RSLNEXT BL  @NEXTBD
+       B    @BRIEF
 RSLLEFT DEC @GAMEMD
        JLT  RSLWRPL
        BL   @RSLTCUR
@@ -776,66 +800,136 @@ RSLTCUR MOV R11,R9
        BL   @PUTTXT
        B    *R9
 
-* One-player and Player 1 two-player HUDs.  The values are deliberately
-* static at 00:00 here; the gameplay clock will own these fields next.
-HUDSGL MOV  R11,R9
-       MOV  @DIFFIC,R0
-       JEQ  HSBEG
-       DEC  R0
-       JEQ  HSNOV
-       LI   R1,H1E1
-       LI   R5,H1E2
-       JMP  HSDRW
-HSBEG LI   R1,H1B1
-       LI   R5,H1B2
-       JMP  HSDRW
-HSNOV LI   R1,H1N1
-       LI   R5,H1N2
+* Compact two-row HUD shared by one- and two-player setup.  It occupies rows
+* 0-1 and uses row 2 for the checkerboard shadow, leaving rows 3-20 for the
+* centered background image and row 23 for the board description.
+HUDSGL MOV  R11,@BOARDI
+       LI   R0,>0010
+       LI   R1,BOXCOL
+       LI   R2,27
+       LI   R3,2
+       LI   R6,SHDCOL
+       BL   @DRAWWN
+       MOV  @BOARDD,R6
+       MOV  @12(R6),R1
+       MOV  @14(R6),R5
 HSDRW MOV  R5,@TXTP2
        CLR  R0
        LI   R2,22
-       LI   R3,WHITEC
+       LI   R3,BOXCOL
        BL   @CENTXT
-       LI   R0,2
+       LI   R0,1
        MOV  @TXTP2,R1
        LI   R2,24
-       LI   R3,GRAYC
+       LI   R3,BOXCOL
        BL   @CENTXT
+       MOV  @BOARDI,R11
+       B    *R11
+
+HUDTWO B    @HUDSGL
+
+* Count active gameplay frames and repaint the clock once per second.
+TIMETK MOV  R11,@RETMOV
+       INC  @TIMEFR
+       MOV  @TIMEFR,R0
+       CI   R0,ONESEC
+       JL   TTRET
+       CLR  @TIMEFR
+       MOV  @TIMESE,R0
+       CI   R0,5999
+       JHE  TTRET
+       INC  @TIMESE
+       BL   @DRAWTIM
+TTRET MOV  @RETMOV,R11
+       B    *R11
+
+* Draw elapsed MM:SS in the first centered HUD line.  The generated text is
+* 22 cells wide, so the minute and second fields begin at columns 22 and 25.
+DRAWTIM
+       MOV  R11,R10
+       MOV  @TIMESE,R5
+       CLR  R6
+DTDIV  CI   R5,60
+       JL   DTDONE
+       AI   R5,-60
+       INC  R6
+       JMP  DTDIV
+DTDONE
+       MOV  R5,@TXTP4
+       MOV  R6,R5
+       LI   R0,>00B0
+       LI   R3,BOXCOL
+       BL   @PUT2
+       MOV  @TXTP4,R5
+       LI   R0,>00C8
+       LI   R3,BOXCOL
+       BL   @PUT2
+       B    *R10
+
+* Repaint the two live fields changed by a legal jump: remaining pegs and
+* score.  SCORE is a 16-bit total and is shown as six zero-padded digits.
+HUDLIVE
+       MOV  R11,@RETLEG
+       LI   R0,>0148
+       LI   R3,BOXCOL
+       BL   @PUTNUM
+       BL   @DRAWSCR
+       MOV  @RETLEG,R11
+       B    *R11
+
+DRAWSCR
+       MOV  R11,R10
+       LI   R4,>01B0
+       LI   R3,BOXCOL
+       CLR  R1
+       MOV  R4,R0
+       LI   R1,FONTAB+128
+       BL   @PUTTIL
+       AI   R4,8
+       MOV  @SCORE,R5
+       LI   R7,SCDIVS
+       LI   R8,5
+DSCDIG CLR  R1
+       MOV  *R7+,R2
+DSCSUB C    R5,R2
+       JL   DSCDRW
+       S    R2,R5
+       INC  R1
+       JMP  DSCSUB
+DSCDRW SLA  R1,3
+       AI   R1,FONTAB+128
+       MOV  R4,R0
+       BL   @PUTTIL
+       AI   R4,8
+       DEC  R8
+       JNE  DSCDIG
+       B    *R10
+
+SCDIVS DATA 10000,1000,100,10,1
+
+* Draw the selected board's short description right-aligned on screen row 23.
+DESCR  MOV  R11,R9
+       MOV  @BOARDD,R7
+       MOV  @22(R7),R1
+       MOV  @24(R7),R2
+       LI   R0,32
+       S    R2,R0
+       SLA  R0,3
+       AI   R0,>1700
+       LI   R3,WHITEC
+       BL   @PUTTXT
        B    *R9
 
-HUDTWO MOV  R11,R9
+* Advance within the selected difficulty's numbered rotation and wrap.
+NEXTBD INC  @BOARDN
        MOV  @DIFFIC,R0
-       JEQ  HTBEG
-       DEC  R0
-       JEQ  HTNOV
-       LI   R1,H2E1
-       LI   R5,H2E2
-       LI   R6,H2E3
-       JMP  HTDRW
-HTBEG LI   R1,H2B1
-       LI   R5,H2B2
-       LI   R6,H2B3
-       JMP  HTDRW
-HTNOV LI   R1,H2N1
-       LI   R5,H2N2
-       LI   R6,H2N3
-HTDRW MOV  R5,@TXTP2
-       MOV  R6,@TXTP3
-       CLR  R0
-       LI   R2,23
-       LI   R3,WHITEC
-       BL   @CENTXT
-       LI   R0,2
-       MOV  @TXTP2,R1
-       LI   R2,23
-       LI   R3,CYANC
-       BL   @CENTXT
-       LI   R0,4
-       MOV  @TXTP3,R1
-       LI   R2,23
-       LI   R3,GRAYC
-       BL   @CENTXT
-       B    *R9
+       SLA  R0,1
+       MOV  R0,R2
+       MOV  @BDCNT(R2),R1
+       C    @BOARDN,R1
+       JL   NXBDRT
+       CLR  @BOARDN
+NXBDRT B    *R11
 
 * CENTXT draws a pattern string centered on screen row R0.  PUTTXT draws
 * R2 characters at pattern address R0 and gives all scanlines color R3.
@@ -888,6 +982,100 @@ PTXLP  MOVB *R1+,R0
        MOV  R3,R1
        BL   @VFILL
 PTXDON B    *R8
+
+* Stream one uncompressed 32x18 TIAI or TIAK table from its dedicated bank.
+* R5 is the paged378 selector address and R0 is the VDP destination.  The
+* transfer loop runs from scratchpad while the resident code bank is hidden.
+LOADBG MOV  R11,R10
+       BL   @VWAD
+       LI   R0,BGCPY
+       LI   R1,SPCODE
+       LI   R2,BGCEND
+BGCPLP MOV  *R0+,*R1+
+       C    R0,R2
+       JL   BGCPLP
+       MOV  R10,R11
+       B    @SPCODE
+BGCPY  CLR  *R5
+       LI   R1,>6000
+       LI   R2,>1200
+BGCLP  MOVB *R1+,@VDPWD
+       DEC  R2
+       JNE  BGCLP
+       CLR  @>6000
+       B    *R11
+BGCEND
+
+* Paint the board surface over the background.  Every logical hole contributes
+* a 3x3 gold tile patch; overlaps merge into rectangle, cross, ring, and
+* triangle silhouettes without storing a second full-screen image.
+DRAWSUR
+       MOV  R11,R10
+       MOVB @2(R1),R2
+       SRL  R2,8
+       MOV  R2,@BDWID
+       MOVB @3(R1),R3
+       SRL  R3,8
+       MOV  R3,@BDHGT
+       LI   R4,12
+       A    R1,R4
+       LI   R0,16
+       S    R2,R0
+       MOV  R0,@ORGCOL
+       LI   R0,15
+       S    R3,R0
+       MOV  R0,@ORGROW
+       CLR  R7
+       CLR  R15
+       LI   R12,>8000
+       MOVB *R4,R13
+DSYLP  MOV  R7,R0
+       SLA  R0,1
+       A    @ORGROW,R0
+       SLA  R0,1
+       MOV  R0,R1
+       MOV  @ROWTAB(R1),R8
+       MOV  @ORGCOL,R0
+       SLA  R0,3
+       A    R0,R8
+       CLR  R9
+DSXLP  CZC  R12,R13
+       JEQ  DSNONE
+       BL   @SUR3
+DSNONE AI   R8,16
+       INC  R9
+       INC  R15
+       CI   R15,8
+       JL   DSSHFT
+       CLR  R15
+       INC  R4
+       MOVB *R4,R13
+       LI   R12,>8000
+       JMP  DSXNXT
+DSSHFT SRL  R12,1
+DSXNXT C    R9,@BDWID
+       JL   DSXLP
+       INC  R7
+       C    R7,@BDHGT
+       JL   DSYLP
+       B    *R10
+
+SUR3   MOV  R11,@RETDRW
+       MOV  R15,@RETAPL
+       LI   R14,SUROFF
+       LI   R15,9
+SUR3LP MOV  R8,R0
+       A    *R14+,R0
+       BL   @PUTSUR
+       DEC  R15
+       JNE  SUR3LP
+       MOV  @RETAPL,R15
+       MOV  @RETDRW,R11
+       B    *R11
+
+SUROFF DATA >FEF8,>FF00,>FF08
+       DATA >FFF8,>0000,>0008
+       DATA >00F8,>0100,>0108
 
 * Decode the compact two-bitplane board record directly.  Logical holes are
 * rendered two character cells apart, leaving one cell for jump arrows.
@@ -984,6 +1172,92 @@ PTILP  MOVB *R1+,@VDPWD
        MOVB R3,@VDPWD
        MOVB R3,@VDPWD
        MOVB R3,@VDPWD
+       B    *R6
+
+* Draw one native wood-grain surface tile. A generated surface map selects
+* exact source-image coordinates when a board has been tile-painted. Zero map
+* entries retain the deterministic 2x2 fallback for unfinished cells.
+PUTSUR MOV  R11,R6
+       MOV  R4,@TXTP4
+       MOV  R0,R2
+       MOV  @SURMAP,R1
+       JEQ  PSFALL
+* Convert the Graphics II pattern address back to a 0-23 screen row.
+       MOV  R2,R0
+       ANDI R0,>1800
+       SRL  R0,8
+       MOV  R2,R1
+       ANDI R1,>0700
+       SRL  R1,8
+       A    R1,R0
+       MOV  @ORGROW,R1
+       DEC  R1
+       S    R1,R0             * surface-map Y (origin includes one-cell rim)
+       JLT  PSFALL
+       MOV  @BDHGT,R1
+       SLA  R1,1
+       INC  R1
+       C    R0,R1
+       JHE  PSFALL
+       MOV  R0,R5
+* Recover the 0-31 screen column and make it relative to the surface grid.
+       MOV  R2,R0
+       ANDI R0,>00F8
+       SRL  R0,3
+       MOV  @ORGCOL,R1
+       DEC  R1
+       S    R1,R0
+       JLT  PSFALL
+       MOV  @BDWID,R1
+       SLA  R1,1
+       INC  R1
+       C    R0,R1
+       JHE  PSFALL
+       MOV  R1,R4             * surface-map width
+       MOV  R0,R1             * start with X
+       MOV  R5,R0             * add Y * width
+       JEQ  PSMLDN
+PSMUL  A    R4,R1
+       DEC  R0
+       JNE  PSMUL
+PSMLDN A    @SURMAP,R1
+       MOVB *R1,R0
+       SRL  R0,8
+       JEQ  PSFALL
+       DEC  R0                * map values are atlas index + 1
+       SLA  R0,4
+       AI   R0,SURTEX
+       JMP  PSHAVE
+PSFALL
+       MOV  R2,R0
+       SRL  R0,3
+       MOV  R0,R1
+       SRL  R1,5
+       XOR  R1,R0
+       ANDI R0,3
+       SLA  R0,4
+       MOV  @SURFID,R1
+       SLA  R1,6
+       A    R1,R0
+       AI   R0,SURTEX
+PSHAVE
+       MOV  R0,R1
+       MOV  R0,R4
+       AI   R4,8
+       MOV  R2,R0
+       BL   @VWAD
+       LI   R5,8
+PSPAT  MOVB *R1+,@VDPWD
+       DEC  R5
+       JNE  PSPAT
+       MOV  R2,R0
+       AI   R0,COLTB
+       BL   @VWAD
+       LI   R5,8
+PSCOL  MOVB *R4+,@VDPWD
+       DEC  R5
+       JNE  PSCOL
+       MOV  @TXTP4,R4
        B    *R6
 
 * ---------------------------------------------------------------------
@@ -1520,9 +1794,13 @@ STHOLD LI   R6,TWOSEC
        B    *R11
 
 * Draw PEGNUM as two decimal digits at pattern address R0 using color R3.
-PUTNUM MOV  R11,@RETNAV
+PUTNUM MOV  @PEGNUM,R5
+       JMP  PUT2A
+
+* Draw the value in R5 as two zero-padded decimal digits.
+PUT2   MOV  R11,@RETNAV
+PUT2A  MOV  R11,@RETNAV
        MOV  R0,R4
-       MOV  @PEGNUM,R5
        CLR  R6
 PNDIV  CI   R5,10
        JL   PNDONE
@@ -1589,8 +1867,22 @@ DRWARR MOV  R11,@RETDRW
 DRWBLK MOV  R11,@RETDRW
        MOV  @MOVDIR,R4
        SLA  R4,1
-       LI   R15,BLKPAT
-       LI   R14,BLACKC
+       MOV  @CURY,R0
+       SLA  R0,1
+       A    @ORGROW,R0
+       A    @DYTAB(R4),R0
+       SLA  R0,1
+       MOV  R0,R2
+       MOV  @ROWTAB(R2),R0
+       MOV  @CURX,R1
+       SLA  R1,1
+       A    @ORGCOL,R1
+       A    @DXTAB(R4),R1
+       SLA  R1,3
+       A    R1,R0
+       BL   @PUTSUR
+       MOV  @RETDRW,R11
+       B    *R11
 DRAWCEL
        MOV  @CURY,R0
        SLA  R0,1

@@ -1,0 +1,363 @@
+{
+  "format_version": 1,
+  "dimensions": {
+    "tiles": [
+      10,
+      70
+    ],
+    "pixels": [
+      80,
+      560
+    ]
+  },
+  "graphics_mode": "TMS9918A Graphics II",
+  "tile_scanline_color_limit": 2,
+  "dithering": "none",
+  "level_formula": "tile_row = 6 + (50 - board_number)",
+  "top_cup_levels": [
+    46,
+    47,
+    48,
+    49,
+    50
+  ],
+  "numbered_levels": [
+    5,
+    10,
+    15,
+    20,
+    25,
+    30,
+    35,
+    40,
+    45,
+    50
+  ],
+  "pages": [
+    {
+      "page": 0,
+      "start_tile_row": 0,
+      "rows": 24,
+      "pattern": "HIGH_SCORE_TEE_G2_0.TIAI",
+      "color": "HIGH_SCORE_TEE_G2_0.TIAK"
+    },
+    {
+      "page": 1,
+      "start_tile_row": 24,
+      "rows": 24,
+      "pattern": "HIGH_SCORE_TEE_G2_1.TIAI",
+      "color": "HIGH_SCORE_TEE_G2_1.TIAK"
+    },
+    {
+      "page": 2,
+      "start_tile_row": 48,
+      "rows": 22,
+      "pattern": "HIGH_SCORE_TEE_G2_2.TIAI",
+      "color": "HIGH_SCORE_TEE_G2_2.TIAK"
+    }
+  ],
+  "levels": [
+    {
+      "board": 1,
+      "tile_row": 55,
+      "pixel_y": 443,
+      "major": false
+    },
+    {
+      "board": 2,
+      "tile_row": 54,
+      "pixel_y": 435,
+      "major": false
+    },
+    {
+      "board": 3,
+      "tile_row": 53,
+      "pixel_y": 427,
+      "major": false
+    },
+    {
+      "board": 4,
+      "tile_row": 52,
+      "pixel_y": 419,
+      "major": false
+    },
+    {
+      "board": 5,
+      "tile_row": 51,
+      "pixel_y": 411,
+      "major": true
+    },
+    {
+      "board": 6,
+      "tile_row": 50,
+      "pixel_y": 403,
+      "major": false
+    },
+    {
+      "board": 7,
+      "tile_row": 49,
+      "pixel_y": 395,
+      "major": false
+    },
+    {
+      "board": 8,
+      "tile_row": 48,
+      "pixel_y": 387,
+      "major": false
+    },
+    {
+      "board": 9,
+      "tile_row": 47,
+      "pixel_y": 379,
+      "major": false
+    },
+    {
+      "board": 10,
+      "tile_row": 46,
+      "pixel_y": 371,
+      "major": true
+    },
+    {
+      "board": 11,
+      "tile_row": 45,
+      "pixel_y": 363,
+      "major": false
+    },
+    {
+      "board": 12,
+      "tile_row": 44,
+      "pixel_y": 355,
+      "major": false
+    },
+    {
+      "board": 13,
+      "tile_row": 43,
+      "pixel_y": 347,
+      "major": false
+    },
+    {
+      "board": 14,
+      "tile_row": 42,
+      "pixel_y": 339,
+      "major": false
+    },
+    {
+      "board": 15,
+      "tile_row": 41,
+      "pixel_y": 331,
+      "major": true
+    },
+    {
+      "board": 16,
+      "tile_row": 40,
+      "pixel_y": 323,
+      "major": false
+    },
+    {
+      "board": 17,
+      "tile_row": 39,
+      "pixel_y": 315,
+      "major": false
+    },
+    {
+      "board": 18,
+      "tile_row": 38,
+      "pixel_y": 307,
+      "major": false
+    },
+    {
+      "board": 19,
+      "tile_row": 37,
+      "pixel_y": 299,
+      "major": false
+    },
+    {
+      "board": 20,
+      "tile_row": 36,
+      "pixel_y": 291,
+      "major": true
+    },
+    {
+      "board": 21,
+      "tile_row": 35,
+      "pixel_y": 283,
+      "major": false
+    },
+    {
+      "board": 22,
+      "tile_row": 34,
+      "pixel_y": 275,
+      "major": false
+    },
+    {
+      "board": 23,
+      "tile_row": 33,
+      "pixel_y": 267,
+      "major": false
+    },
+    {
+      "board": 24,
+      "tile_row": 32,
+      "pixel_y": 259,
+      "major": false
+    },
+    {
+      "board": 25,
+      "tile_row": 31,
+      "pixel_y": 251,
+      "major": true
+    },
+    {
+      "board": 26,
+      "tile_row": 30,
+      "pixel_y": 243,
+      "major": false
+    },
+    {
+      "board": 27,
+      "tile_row": 29,
+      "pixel_y": 235,
+      "major": false
+    },
+    {
+      "board": 28,
+      "tile_row": 28,
+      "pixel_y": 227,
+      "major": false
+    },
+    {
+      "board": 29,
+      "tile_row": 27,
+      "pixel_y": 219,
+      "major": false
+    },
+    {
+      "board": 30,
+      "tile_row": 26,
+      "pixel_y": 211,
+      "major": true
+    },
+    {
+      "board": 31,
+      "tile_row": 25,
+      "pixel_y": 203,
+      "major": false
+    },
+    {
+      "board": 32,
+      "tile_row": 24,
+      "pixel_y": 195,
+      "major": false
+    },
+    {
+      "board": 33,
+      "tile_row": 23,
+      "pixel_y": 187,
+      "major": false
+    },
+    {
+      "board": 34,
+      "tile_row": 22,
+      "pixel_y": 179,
+      "major": false
+    },
+    {
+      "board": 35,
+      "tile_row": 21,
+      "pixel_y": 171,
+      "major": true
+    },
+    {
+      "board": 36,
+      "tile_row": 20,
+      "pixel_y": 163,
+      "major": false
+    },
+    {
+      "board": 37,
+      "tile_row": 19,
+      "pixel_y": 155,
+      "major": false
+    },
+    {
+      "board": 38,
+      "tile_row": 18,
+      "pixel_y": 147,
+      "major": false
+    },
+    {
+      "board": 39,
+      "tile_row": 17,
+      "pixel_y": 139,
+      "major": false
+    },
+    {
+      "board": 40,
+      "tile_row": 16,
+      "pixel_y": 131,
+      "major": true
+    },
+    {
+      "board": 41,
+      "tile_row": 15,
+      "pixel_y": 123,
+      "major": false
+    },
+    {
+      "board": 42,
+      "tile_row": 14,
+      "pixel_y": 115,
+      "major": false
+    },
+    {
+      "board": 43,
+      "tile_row": 13,
+      "pixel_y": 107,
+      "major": false
+    },
+    {
+      "board": 44,
+      "tile_row": 12,
+      "pixel_y": 99,
+      "major": false
+    },
+    {
+      "board": 45,
+      "tile_row": 11,
+      "pixel_y": 91,
+      "major": true
+    },
+    {
+      "board": 46,
+      "tile_row": 10,
+      "pixel_y": 83,
+      "major": false
+    },
+    {
+      "board": 47,
+      "tile_row": 9,
+      "pixel_y": 75,
+      "major": false
+    },
+    {
+      "board": 48,
+      "tile_row": 8,
+      "pixel_y": 67,
+      "major": false
+    },
+    {
+      "board": 49,
+      "tile_row": 7,
+      "pixel_y": 59,
+      "major": false
+    },
+    {
+      "board": 50,
+      "tile_row": 6,
+      "pixel_y": 51,
+      "major": true
+    }
+  ],
+  "pattern_bytes": 5600,
+  "color_bytes": 5600
+}

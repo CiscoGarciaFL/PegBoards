@@ -95,7 +95,7 @@ The designer initially supports Board Format v1 exactly as documented in
 
 - stable string ID such as `B01`, `N01`, or `E01`
 - numeric board number and assigned difficulty
-- rectangular logical grid, at most 15 by 15
+- target-independent 32 by 18 project grid with compact runtime bounds
 - outside, occupied-hole, and empty-hole cell states
 - four undirected movement-axis flags
 - par time, base points, and two-player approval
@@ -316,7 +316,7 @@ codes, severity, location, and suggested action.
 
 - schema and version
 - unique stable ID and valid difficulty/number pairing
-- rectangular dimensions no larger than 15 by 15
+- compact geometry no larger than the 32 by 18 project grid
 - legal cell characters and nonempty geometry
 - peg plane contained by hole plane
 - range checks for par, score, counts, axes, and flags

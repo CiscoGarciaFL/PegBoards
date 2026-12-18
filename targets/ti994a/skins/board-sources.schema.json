@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pegboards:schema:ti994a-board-sources:v1",
+  "title": "Peg Boards TI-99 board-art source project",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "tileset_id", "display_name", "sources"],
+  "properties": {
+    "format_version": { "const": 1 },
+    "tileset_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "display_name": { "type": "string", "minLength": 1 },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "display_name",
+          "preview_path",
+          "pattern_path",
+          "color_path",
+          "columns",
+          "rows"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "display_name": { "type": "string", "minLength": 1 },
+          "preview_path": { "type": "string", "minLength": 1 },
+          "pattern_path": { "type": "string", "minLength": 1 },
+          "color_path": { "type": "string", "minLength": 1 },
+          "columns": { "type": "integer", "minimum": 1, "maximum": 32 },
+          "rows": { "type": "integer", "minimum": 1, "maximum": 24 }
+        }
+      }
+    }
+  }
+}

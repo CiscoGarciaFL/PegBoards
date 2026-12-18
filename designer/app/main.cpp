@@ -2,6 +2,7 @@
 #include "PlaytestModel.hpp"
 #include "TargetProfileModel.hpp"
 #include "TargetPreviewModel.hpp"
+#include "TileSetModel.hpp"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -28,6 +29,8 @@ int main(int argc, char *argv[])
         &boardCatalog,
         &targetProfiles,
         QString::fromUtf8(PEGBOARDS_DISPLAY_PROFILE_ROOT));
+    TileSetModel tileSet;
+    tileSet.load(QString::fromUtf8(PEGBOARDS_DEFAULT_TILESET_PATH));
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(
@@ -42,6 +45,9 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(
         QStringLiteral("targetPreview"),
         &targetPreview);
+    engine.rootContext()->setContextProperty(
+        QStringLiteral("tileSet"),
+        &tileSet);
     engine.loadFromModule(QStringLiteral("PegBoards.Designer"), QStringLiteral("Main"));
     if (engine.rootObjects().isEmpty()) {
         return 1;
